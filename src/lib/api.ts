@@ -26,6 +26,11 @@ import type {
   MinorShareYear,
 } from "./types";
 import { DEFAULT_PAGE_SIZE, MINOR_CONTRACT_THRESHOLD } from "@/config/constants";
+import {
+  buildCompanyIdentityKey,
+  isMaskedCompanyId,
+  normalizeCompanyName,
+} from "./company-identity";
 
 // ---------------------------------------------------------------------------
 // Internal types
@@ -58,6 +63,40 @@ const AWARDED = (c: CaibContract): boolean =>
   c.identificacio_adjudicatari !== "" &&
   c.denominacio_adjudicatari !== "" &&
   c.import_adjudicacio_sense > 0;
+
+/** Awardee identity: masked ids are shared by different people, so they need the name too. */
+const awardeeKey = (c: CaibContract): string =>
+  buildCompanyIdentityKey(c.identificacio_adjudicatari, c.denominacio_adjudicatari);
+
+/**
+ * Keep the contracts of one awardee. For a masked id the name must match; without
+ * a name it only resolves when a single person uses that id. For a full id the
+ * name is ignored, because the source spells it in several ways.
+ */
+function filterByAwardee(
+  contracts: CaibContract[],
+  id: string,
+  name?: string
+): CaibContract[] {
+  const rows = contracts.filter((c) => c.identificacio_adjudicatari === id);
+  if (!isMaskedCompanyId(id)) return rows;
+  if (name) {
+    const wanted = normalizeCompanyName(name);
+    return rows.filter((c) => normalizeCompanyName(c.denominacio_adjudicatari) === wanted);
+  }
+  // Check every contract, not just `contracts`: other filters may hide the second person.
+  const sharing = getContracts().filter(AWARDED).filter((c) => c.identificacio_adjudicatari === id);
+  return new Set(sharing.map(awardeeKey)).size === 1 ? rows : [];
+}
+
+/** Exact organ when the name exists (select), otherwise partial text (free-text filter). */
+function filterByOrgan(contracts: CaibContract[], organ: string): CaibContract[] {
+  if (getContracts().some((c) => c.nom_organ === organ)) {
+    return contracts.filter((c) => c.nom_organ === organ);
+  }
+  const q = organ.toLowerCase();
+  return contracts.filter((c) => c.nom_organ.toLowerCase().includes(q));
+}
 
 /** Convert a CaibContract to the public Contract interface. */
 function toContract(c: CaibContract): Contract {
@@ -107,12 +146,13 @@ function compareDateAsc(a: string, b: string): number {
 }
 
 /**
- * Build a company aggregation map keyed by identificacio_adjudicatari.
+ * Build a company aggregation map keyed by awardee identity (see awardeeKey).
  * Only awarded contracts are included.
  */
 function groupByCompany(contracts: CaibContract[]): Map<
   string,
   {
+    key: string;
     identificacio_adjudicatari: string;
     denominacio_adjudicatari: string;
     total: number;
@@ -123,6 +163,7 @@ function groupByCompany(contracts: CaibContract[]): Map<
   const map = new Map<
     string,
     {
+      key: string;
       identificacio_adjudicatari: string;
       denominacio_adjudicatari: string;
       total: number;
@@ -132,10 +173,11 @@ function groupByCompany(contracts: CaibContract[]): Map<
   >();
 
   for (const c of contracts) {
-    const key = c.identificacio_adjudicatari;
+    const key = awardeeKey(c);
     if (!map.has(key)) {
       map.set(key, {
-        identificacio_adjudicatari: key,
+        key,
+        identificacio_adjudicatari: c.identificacio_adjudicatari,
         denominacio_adjudicatari: c.denominacio_adjudicatari,
         total: 0,
         count: 0,
@@ -216,7 +258,7 @@ export async function fetchTotalAmount(): Promise<number> {
 export async function fetchUniqueCompanies(): Promise<number> {
   const contracts = getContracts();
   const cifs = new Set(
-    contracts.filter(AWARDED).map((c) => c.identificacio_adjudicatari)
+    contracts.filter(AWARDED).map(awardeeKey)
   );
   return cifs.size;
 }
@@ -325,8 +367,8 @@ export async function fetchCompanies(
     currentYearTotals = new Map();
     for (const c of contracts.filter((c) => c.year === currentYear)) {
       if (!AWARDED(c)) continue;
-      const prev = currentYearTotals.get(c.identificacio_adjudicatari) ?? 0;
-      currentYearTotals.set(c.identificacio_adjudicatari, prev + c.import_adjudicacio_sense);
+      const prev = currentYearTotals.get(awardeeKey(c)) ?? 0;
+      currentYearTotals.set(awardeeKey(c), prev + c.import_adjudicacio_sense);
     }
   }
 
@@ -336,8 +378,8 @@ export async function fetchCompanies(
     case "contracts-asc":   entries.sort((a, b) => a.count - b.count); break;
     case "name-asc":        entries.sort((a, b) => a.denominacio_adjudicatari.localeCompare(b.denominacio_adjudicatari, "ca")); break;
     case "name-desc":       entries.sort((a, b) => b.denominacio_adjudicatari.localeCompare(a.denominacio_adjudicatari, "ca")); break;
-    case "current_year-desc": entries.sort((a, b) => (currentYearTotals!.get(b.identificacio_adjudicatari) ?? 0) - (currentYearTotals!.get(a.identificacio_adjudicatari) ?? 0)); break;
-    case "current_year-asc":  entries.sort((a, b) => (currentYearTotals!.get(a.identificacio_adjudicatari) ?? 0) - (currentYearTotals!.get(b.identificacio_adjudicatari) ?? 0)); break;
+    case "current_year-desc": entries.sort((a, b) => (currentYearTotals!.get(b.key) ?? 0) - (currentYearTotals!.get(a.key) ?? 0)); break;
+    case "current_year-asc":  entries.sort((a, b) => (currentYearTotals!.get(a.key) ?? 0) - (currentYearTotals!.get(b.key) ?? 0)); break;
     default:                entries.sort((a, b) => b.total - a.total); break; // total-desc
   }
 
@@ -349,8 +391,8 @@ export async function fetchCompanies(
 
   return entries.slice(offset, offset + limit).map((e) => {
     const cyTotal = currentYearTotals
-      ? (currentYearTotals.get(e.identificacio_adjudicatari) ?? 0)
-      : (currentYearContractsForPage?.get(e.identificacio_adjudicatari)?.total ?? 0);
+      ? (currentYearTotals.get(e.key) ?? 0)
+      : (currentYearContractsForPage?.get(e.key)?.total ?? 0);
     return {
       identificacio_adjudicatari: e.identificacio_adjudicatari,
       denominacio_adjudicatari: e.denominacio_adjudicatari,
@@ -381,13 +423,14 @@ export async function fetchCompaniesCount(
   return entries.length;
 }
 
+/** Ids with their own URL (sitemap). Masked ids are left out: they don't identify anyone. */
 export async function fetchCompanyIdsPage(
   offset = 0,
   limit = DEFAULT_PAGE_SIZE
 ): Promise<string[]> {
   const contracts = getContracts().filter(AWARDED);
   const map = groupByCompany(contracts);
-  const ids = Array.from(map.keys());
+  const ids = Array.from(map.keys()).filter((id) => !isMaskedCompanyId(id));
   ids.sort();
   return ids.slice(offset, offset + limit);
 }
@@ -650,23 +693,8 @@ export async function fetchCompanyDetail(
   company: CompanyAggregation;
   yearly: CompanyYearAggregation[];
 }> {
-  let contracts = getContracts()
-    .filter(AWARDED)
-    .filter((c) => c.identificacio_adjudicatari === id);
-
-  if (name && contracts.length === 0) {
-    // Fallback: search by name if id not found
-    const nameLower = name.toLowerCase();
-    contracts = getContracts()
-      .filter(AWARDED)
-      .filter((c) =>
-        c.denominacio_adjudicatari.toLowerCase().includes(nameLower)
-      );
-  }
-
-  const map = groupByCompany(contracts);
-  const entry =
-    map.get(id) || (map.size > 0 ? Array.from(map.values())[0] : null);
+  const contracts = filterByAwardee(getContracts().filter(AWARDED), id, name);
+  const entry = groupByCompany(contracts).values().next().value;
 
   if (!entry) {
     return {
@@ -709,18 +737,7 @@ export async function fetchCompanyContracts(
   offset = 0,
   limit = DEFAULT_PAGE_SIZE
 ): Promise<Contract[]> {
-  let contracts = getContracts()
-    .filter(AWARDED)
-    .filter((c) => c.identificacio_adjudicatari === id);
-
-  if (name && contracts.length === 0) {
-    const nameLower = name.toLowerCase();
-    contracts = getContracts()
-      .filter(AWARDED)
-      .filter((c) =>
-        c.denominacio_adjudicatari.toLowerCase().includes(nameLower)
-      );
-  }
+  const contracts = filterByAwardee(getContracts().filter(AWARDED), id, name);
 
   contracts.sort((a, b) => compareDateDesc(bestDate(a), bestDate(b)));
   return contracts.slice(offset, offset + limit).map(toContract);
@@ -730,18 +747,7 @@ export async function fetchCompanyContractsCount(
   id: string,
   companyName?: string
 ): Promise<number> {
-  let contracts = getContracts()
-    .filter(AWARDED)
-    .filter((c) => c.identificacio_adjudicatari === id);
-
-  if (companyName && contracts.length === 0) {
-    const nameLower = companyName.toLowerCase();
-    contracts = getContracts()
-      .filter(AWARDED)
-      .filter((c) =>
-        c.denominacio_adjudicatari.toLowerCase().includes(nameLower)
-      );
-  }
+  const contracts = filterByAwardee(getContracts().filter(AWARDED), id, companyName);
 
   return contracts.length;
 }
@@ -750,18 +756,7 @@ export async function fetchCompanyLastAwardDate(
   id: string,
   companyName?: string
 ): Promise<string | undefined> {
-  let contracts = getContracts()
-    .filter(AWARDED)
-    .filter((c) => c.identificacio_adjudicatari === id);
-
-  if (companyName && contracts.length === 0) {
-    const nameLower = companyName.toLowerCase();
-    contracts = getContracts()
-      .filter(AWARDED)
-      .filter((c) =>
-        c.denominacio_adjudicatari.toLowerCase().includes(nameLower)
-      );
-  }
+  const contracts = filterByAwardee(getContracts().filter(AWARDED), id, companyName);
 
   if (contracts.length === 0) return undefined;
   contracts.sort((a, b) => compareDateDesc(bestDate(a), bestDate(b)));
@@ -773,18 +768,7 @@ export async function fetchCompanyTopOrgans(
   name?: string,
   limit = 10
 ): Promise<OrganAggregation[]> {
-  let contracts = getContracts()
-    .filter(AWARDED)
-    .filter((c) => c.identificacio_adjudicatari === id);
-
-  if (name && contracts.length === 0) {
-    const nameLower = name.toLowerCase();
-    contracts = getContracts()
-      .filter(AWARDED)
-      .filter((c) =>
-        c.denominacio_adjudicatari.toLowerCase().includes(nameLower)
-      );
-  }
+  const contracts = filterByAwardee(getContracts().filter(AWARDED), id, name);
 
   const map = groupByOrgan(contracts);
   const entries = Array.from(map.values())
@@ -850,7 +834,7 @@ export async function fetchContractsByAwardees(
   }
 
   if (nom_organ) {
-    contracts = contracts.filter((c) => c.nom_organ === nom_organ);
+    contracts = filterByOrgan(contracts, nom_organ);
   }
 
   if (dateFrom) {
@@ -907,7 +891,7 @@ export async function fetchContractsByAwardeesCount(
   }
 
   if (nom_organ) {
-    contracts = contracts.filter((c) => c.nom_organ === nom_organ);
+    contracts = filterByOrgan(contracts, nom_organ);
   }
 
   if (dateFrom) {
@@ -956,7 +940,7 @@ export async function fetchContractsByAwardeesSummary(
   }
 
   if (nom_organ) {
-    contracts = contracts.filter((c) => c.nom_organ === nom_organ);
+    contracts = filterByOrgan(contracts, nom_organ);
   }
 
   if (dateFrom) {
@@ -1024,14 +1008,11 @@ export async function fetchContracts(
     }
   }
   if (nom_organ) {
-    contracts = contracts.filter((c) => c.nom_organ === nom_organ);
+    contracts = filterByOrgan(contracts, nom_organ);
   }
   if (nif) {
-    contracts = contracts.filter(
-      (c) => c.identificacio_adjudicatari === nif
-    );
-  }
-  if (awardee_name) {
+    contracts = filterByAwardee(contracts, nif, awardee_name);
+  } else if (awardee_name) {
     const q = awardee_name.toLowerCase();
     contracts = contracts.filter((c) =>
       c.denominacio_adjudicatari.toLowerCase().includes(q)
@@ -1117,14 +1098,11 @@ export async function fetchContractsCount(
     }
   }
   if (nom_organ) {
-    contracts = contracts.filter((c) => c.nom_organ === nom_organ);
+    contracts = filterByOrgan(contracts, nom_organ);
   }
   if (nif) {
-    contracts = contracts.filter(
-      (c) => c.identificacio_adjudicatari === nif
-    );
-  }
-  if (awardee_name) {
+    contracts = filterByAwardee(contracts, nif, awardee_name);
+  } else if (awardee_name) {
     const q = awardee_name.toLowerCase();
     contracts = contracts.filter((c) =>
       c.denominacio_adjudicatari.toLowerCase().includes(q)

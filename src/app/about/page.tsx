@@ -80,7 +80,7 @@ export default function AboutPage() {
           <p className="font-medium text-gray-900 mb-2">Detalls tècnics:</p>
           <ul className="list-disc list-inside space-y-1">
             <li>Format: CSV estàtic (actualització trimestral)</li>
-            <li>Mida: ~16 MB (~70.000+ registres)</li>
+            <li>Mida: ~19 MB (~36.000 registres), més l&apos;històric 2008-2017</li>
             <li>Les dades es descarreguen i processen a cada desplegament</li>
             <li>
               Els registres sense adjudicatari o amb import nul

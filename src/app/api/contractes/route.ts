@@ -6,7 +6,8 @@ import {
 } from "@/config/constants";
 
 function csvEscape(value: unknown): string {
-  const str = value == null ? "" : String(value);
+  // The leading quote stops spreadsheets from running third-party text as a formula.
+  const str = value == null ? "" : String(value).replace(/^(?:[=+@\t\r]|-(?![\d.]+$))/, "'$&");
   if (/[",\n]/.test(str)) return `"${str.replace(/"/g, "\"\"")}"`;
   return str;
 }

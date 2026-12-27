@@ -48,9 +48,9 @@ També es suporta `TURSO_AUTH_TOKEN` com a alternativa a `TURSO_TOKEN`.
 Les dades de contractació provenen del conjunt de dades [Contractes de la Comunitat Autònoma de les Illes Balears](https://intranet.caib.es/opendatacataleg/dataset/c992354b-7546-4280-a144-6211f6ecfed4) publicat pel Govern de les Illes Balears (CAIB).
 
 - **Format:** CSV separat per punt i coma, separador decimal coma, UTF-8
-- **Mida:** ~16 MB (~70.000+ registres)
+- **Mida:** ~19 MB (~36.000 registres, desembre 2026)
 - **Actualització:** Trimestral
-- **URL directa:** `https://intranet.caib.es/opendatacataleg/dataset/c992354b-7546-4280-a144-6211f6ecfed4/resource/34ea0416-90fb-43cc-a866-4933cc6ce6e1/download/contractes_ca.csv`
+- **URL directa:** `https://intranet.caib.es/opendatacataleg/files/dataset/transparencia/TRA__contractes_publics_ca.csv`
 
 ## Desplegament
 

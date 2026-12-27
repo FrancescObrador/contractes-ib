@@ -4,7 +4,7 @@
 
 ### 1. CAIB CSV (font principal, 2017–present)
 
-- **URL:** `https://intranet.caib.es/opendatacataleg/dataset/c992354b-7546-4280-a144-6211f6ecfed4/resource/34ea0416-90fb-43cc-a866-4933cc6ce6e1/download/contractes_ca.csv`
+- **URL:** `https://intranet.caib.es/opendatacataleg/files/dataset/transparencia/TRA__contractes_publics_ca.csv`
 - **Cobertura:** Juliol 2017 – present
 - **Format:** CSV separats per punt i coma, decimals amb coma, UTF-8, ~16 MB
 - **Actualització:** Trimestral. En cada desplegament a Vercel es baixa automàticament.

@@ -9,7 +9,7 @@
  *        pnpm ingest
  */
 
-import { createWriteStream, mkdirSync, writeFileSync, statSync } from "fs";
+import { mkdirSync, writeFileSync, statSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import https from "https";
@@ -19,10 +19,32 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, "..");
 
 const CAIB_CSV_URL =
-  "https://intranet.caib.es/opendatacataleg/dataset/c992354b-7546-4280-a144-6211f6ecfed4/resource/34ea0416-90fb-43cc-a866-4933cc6ce6e1/download/contractes_ca.csv";
+  "https://intranet.caib.es/opendatacataleg/files/dataset/transparencia/TRA__contractes_publics_ca.csv";
 
 const OUTPUT_DIR = join(ROOT, "data", "caib");
 const OUTPUT_PATH = join(OUTPUT_DIR, "contracts.json");
+
+const EXPECTED_COLUMNS = {
+  0: "ÒRGAN CONTRACTACIÓ",
+  1: "DATA DARRER ANUNCI PLATAFORMA",
+  2: "EXPEDIENT",
+  3: "ENLLAÇ",
+  4: "TÍTOL",
+  5: "TIPUS CONTRACTE",
+  6: "PROCEDIMENT CONTRACTACIÓ",
+  8: "PRESSUPOST EXPEDIENT SENSE IMPOSTS",
+  12: "LOT",
+  15: "RESULTAT ADJUDICACIÓ",
+  16: "DATA ACORD ADJUDICACIÓ",
+  17: "DATA FORMALITZACIÓ",
+  18: "CIF ADJUDICATARI",
+  19: "NOM ADJUDICATARI",
+  20: "ADJUDICATARI ÉS PIME",
+  21: "IMPORT ADJUDICACIÓ",
+  22: "IMPORT ADJUDICACIÓ SENSE IVA",
+  23: "OFERTES REBUDES",
+  25: "FINANCIACIÓ UE",
+};
 
 /** Download a URL and return the full body as a Buffer */
 function download(url) {
@@ -48,6 +70,20 @@ function download(url) {
       reject(new Error("Request timeout"));
     });
   });
+}
+
+/** Download with retries (the CAIB server drops connections from time to time) */
+async function downloadWithRetry(url, retries = 3) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await download(url);
+    } catch (err) {
+      if (attempt === retries) throw err;
+      const wait = attempt * 5000;
+      console.log(`Attempt ${attempt} failed: ${err.message}. Retrying in ${wait / 1000}s...`);
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
 }
 
 /**
@@ -98,6 +134,27 @@ function splitLine(line) {
   return fields;
 }
 
+/** Columns are read by position: stop if the publisher renames or moves any of them. */
+function assertHeader(headerLine) {
+  const norm = (s) =>
+    (s ?? "").normalize("NFD").replace(/\p{M}/gu, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().toUpperCase();
+  const header = splitLine(headerLine).map(norm);
+  const bad = Object.entries(EXPECTED_COLUMNS).filter(([i, name]) => header[i] !== norm(name));
+  if (bad.length > 0) {
+    throw new Error(
+      `Unexpected CSV header: ${bad.map(([i, name]) => `#${i} "${name}" -> "${header[i]}"`).join("; ")}`
+    );
+  }
+}
+
+/** Refuse an empty or truncated download. 33,917 contracts in Dec 2026; the source only grows. */
+const MIN_ROWS = 30000;
+function assertComplete(rows) {
+  if (!(rows.length >= MIN_ROWS)) {
+    throw new Error(`Only ${rows.length} rows, expected at least ${MIN_ROWS}`);
+  }
+}
+
 async function main() {
   console.log("CAIB Contracts Ingest");
   console.log("====================");
@@ -105,7 +162,7 @@ async function main() {
   console.log("Downloading CSV...");
 
   const startTime = Date.now();
-  const buffer = await download(CAIB_CSV_URL);
+  const buffer = await downloadWithRetry(CAIB_CSV_URL);
   const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
   console.log(
     `Downloaded ${(buffer.length / 1024 / 1024).toFixed(1)} MB in ${elapsed}s`
@@ -114,6 +171,8 @@ async function main() {
   const text = buffer.toString("utf-8");
   const lines = text.split(/\r?\n/);
   console.log(`Total lines (including header): ${lines.length}`);
+
+  assertHeader(lines[0].replace(/^\uFEFF/, ""));
 
   // Skip header row (index 0)
   const dataLines = lines.slice(1);
@@ -243,6 +302,8 @@ async function main() {
   console.log(
     `  Skipped (parse error):  ${skippedParseError.toLocaleString()}`
   );
+
+  assertComplete(contracts);
 
   // Ensure output directory exists
   mkdirSync(OUTPUT_DIR, { recursive: true });

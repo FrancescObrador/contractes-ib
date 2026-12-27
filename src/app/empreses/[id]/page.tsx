@@ -26,12 +26,13 @@ import SharePageButton from "@/components/ui/SharePageButton";
 import CompanyCounterpartyTable from "@/components/company/CompanyCounterpartyTable";
 import BormeSummaryCard from "@/components/company/BormeSummaryCard";
 import { loadAdminHistory } from "@/lib/borme";
+import { buildCompanyHref, isMaskedCompanyId } from "@/lib/company-identity";
 
 export const revalidate = 21600;
 
 interface Props {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ name?: string }>;
+  searchParams: Promise<{ name?: string | string[] }>;
 }
 
 const getCompanyDetail = cache(async (id: string, companyName?: string) =>
@@ -40,7 +41,7 @@ const getCompanyDetail = cache(async (id: string, companyName?: string) =>
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { id } = await params;
-  const { name } = await searchParams;
+  const name = [(await searchParams).name].flat()[0];
   const decodedId = decodeURIComponent(id);
   const { company } = await getCompanyDetail(decodedId, name);
   const companyName = company?.denominacio_adjudicatari || decodedId;
@@ -57,8 +58,9 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   return buildEntityMetadata({
     title: companyName,
     description,
-    path: entityPath,
-    imagePath: `${entityPath}/opengraph-image`,
+    path: buildCompanyHref(canonicalCompanyId, companyName),
+    // The image route only gets the id, which is ambiguous when masked.
+    imagePath: isMaskedCompanyId(canonicalCompanyId) ? "/opengraph-image" : `${entityPath}/opengraph-image`,
     imageAlt: `Resum de contractació pública de ${companyName}`,
     keywords: [
       companyName,
@@ -72,7 +74,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 
 export default async function CompanyDetailPage({ params, searchParams }: Props) {
   const { id } = await params;
-  const { name } = await searchParams;
+  const name = [(await searchParams).name].flat()[0];
   const decodedId = decodeURIComponent(id);
 
   const [{ company, yearly }, contracts, contractsCount, topOrgans, lastAwardDate] = await Promise.all([
@@ -86,7 +88,7 @@ export default async function CompanyDetailPage({ params, searchParams }: Props)
   const adminHistory = await loadAdminHistory(decodedId);
   const hasBormeData = Boolean(adminHistory && adminHistory.spans.length > 0);
 
-  if (!company) {
+  if (contractsCount === 0) {
     return (
       <div className="max-w-7xl mx-auto px-4 py-8">
         <p className="text-gray-500">No s&apos;ha trobat l&apos;empresa.</p>
@@ -109,7 +111,7 @@ export default async function CompanyDetailPage({ params, searchParams }: Props)
   const currentYearAmountSubtitle = currentYearRow
     ? `Total històric: ${formatCompactNumber(totalAmount)}`
     : `Sense dades ${currentYear}. Total històric: ${formatCompactNumber(totalAmount)}`;
-  const entityPath = `/empreses/${encodeURIComponent(company.identificacio_adjudicatari)}`;
+  const entityPath = buildCompanyHref(company.identificacio_adjudicatari, company.denominacio_adjudicatari);
   const companyDescription = `${formatCompactNumber(totalAmount)} adjudicats en ${formatNumber(numContracts)} contractes públics a ${company.denominacio_adjudicatari}.`;
   const jsonLd = buildEntityJsonLdGraph(
     buildEntityPrimaryJsonLd({

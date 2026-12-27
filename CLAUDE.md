@@ -14,7 +14,7 @@ pnpm lint             # Run ESLint
 pnpm doctor           # React Doctor checks
 ```
 
-No test framework is configured — there are no unit tests.
+`pnpm test` runs `tests/*.test.mjs` with `node --test` (synthetic data; needs Node 22.18+).
 
 **Important:** `pnpm dev` does NOT run ingest automatically. You must run `pnpm ingest` at least once before starting the dev server, otherwise the app will show empty data.
 
@@ -47,7 +47,7 @@ Without these, BORME data (company administrators, person search) is silently di
 ### Data sources
 
 1. **CAIB CSV (static file)** — All contract data from the Govern de les Illes Balears open data portal.
-   - Source URL: `https://intranet.caib.es/opendatacataleg/dataset/c992354b-7546-4280-a144-6211f6ecfed4/resource/34ea0416-90fb-43cc-a866-4933cc6ce6e1/download/contractes_ca.csv`
+   - Source URL: `https://intranet.caib.es/opendatacataleg/files/dataset/transparencia/TRA__contractes_publics_ca.csv`
    - Format: semicolon-separated, comma decimal, UTF-8, ~16 MB, updated quarterly
    - `scripts/ingest.mjs` downloads it and saves a cleaned `data/caib/contracts.json`
    - `src/lib/caib-data.ts` loads `contracts.json` at startup (module-level singleton)
