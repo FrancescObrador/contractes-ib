@@ -48,9 +48,7 @@ next-env.d.ts
 # local project data
 /skills/
 /data/*
-!/data/persones_network/
 /data/persones_network/*
-!/data/persones_network/top250_active_operacions.csv
 !/data/caib/
 /data/caib/*
 !/data/caib/.gitignore
