@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cache } from "react";
+import CompetitionCard from "@/components/ui/CompetitionCard";
 import {
+  fetchCompetition,
   fetchCompanyDetail,
   fetchCompanyContracts,
   fetchCompanyContractsCount,
@@ -77,12 +79,13 @@ export default async function CompanyDetailPage({ params, searchParams }: Props)
   const name = [(await searchParams).name].flat()[0];
   const decodedId = decodeURIComponent(id);
 
-  const [{ company, yearly }, contracts, contractsCount, topOrgans, lastAwardDate] = await Promise.all([
+  const [{ company, yearly }, contracts, contractsCount, topOrgans, lastAwardDate, competition] = await Promise.all([
     getCompanyDetail(decodedId, name),
     fetchCompanyContracts(decodedId, name, 0, 50),
     fetchCompanyContractsCount(decodedId, name),
     fetchCompanyTopOrgans(decodedId, name, 10),
     fetchCompanyLastAwardDate(decodedId, name),
+    fetchCompetition({ id: decodedId, name }),
   ]);
 
   const adminHistory = await loadAdminHistory(decodedId);
@@ -172,6 +175,7 @@ export default async function CompanyDetailPage({ params, searchParams }: Props)
               subtitle={currentYearContractsSubtitle}
               compact
             />
+            <CompetitionCard data={competition} compact />
           </div>
 
           <div className="mt-4">

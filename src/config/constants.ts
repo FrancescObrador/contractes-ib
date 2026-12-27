@@ -13,28 +13,32 @@ export const DEFAULT_PAGE_SIZE = 50;
 
 export const MINOR_CONTRACT_THRESHOLD = 15000;
 
+// Values as they appear in the CAIB data (including the odd "´"): an option that
+// is not in the data returns no results.
 export const CONTRACT_TYPES = [
   "Serveis",
   "Subministraments",
   "Obres",
-  "Concessió de serveis",
+  "Privat",
+  "Gestió de serveis públics",
+  "Patrimonial",
   "Administratiu especial",
-  "Altra legislació sectorial",
-  "Privat d'Administració Pública",
-  "Concessió d'obres",
+  "Concessió d´obres públiques",
+  "Altres",
 ] as const;
 
 export const PROCEDURE_TYPES = [
   "Contracte menor",
   "Obert",
-  "Obert simplificat abreujat",
-  "Obert Simplificat",
+  "Obert simplificat",
   "Negociat sense publicitat",
+  "Derivat d´acord marc",
   "Restringit",
-  "Tramitació amb mesures de gestió eficient",
   "Negociat amb publicitat",
   "Licitació amb negociació",
+  "Concurs de projectes",
   "Diàleg competitiu",
+  "Altres",
 ] as const;
 
 export const SITE_NAME = "contractes.ib";

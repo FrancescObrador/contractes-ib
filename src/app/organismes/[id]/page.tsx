@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cache } from "react";
+import CompetitionCard from "@/components/ui/CompetitionCard";
 import {
+  fetchCompetition,
   fetchOrganDetail,
   fetchOrganRecentContracts,
   fetchOrganTopCompanies,
@@ -82,10 +84,11 @@ export default async function OrganDetailPage({ params, searchParams }: Props) {
     ? parsedElectesPage
     : 1;
 
-  const [{ organ, yearly }, recentContracts, topCompanies] = await Promise.all([
+  const [{ organ, yearly }, recentContracts, topCompanies, competition] = await Promise.all([
     getOrganDetail(decodedId),
     fetchOrganRecentContracts(decodedId, 10),
     fetchOrganTopCompanies(decodedId, 10),
+    fetchCompetition({ organ: decodedId }),
   ]);
 
   if (!organ) {
@@ -249,6 +252,7 @@ export default async function OrganDetailPage({ params, searchParams }: Props) {
           value={formatNumber(currentYearContracts)}
           subtitle={currentYearContractsSubtitle}
         />
+        <CompetitionCard data={competition} />
       </section>
 
       <section className="mb-12">

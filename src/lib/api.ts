@@ -31,6 +31,7 @@ import {
   isMaskedCompanyId,
   normalizeCompanyName,
 } from "./company-identity";
+import { searchMatcher } from "./search";
 
 // ---------------------------------------------------------------------------
 // Internal types
@@ -94,8 +95,29 @@ function filterByOrgan(contracts: CaibContract[], organ: string): CaibContract[]
   if (getContracts().some((c) => c.nom_organ === organ)) {
     return contracts.filter((c) => c.nom_organ === organ);
   }
-  const q = organ.toLowerCase();
-  return contracts.filter((c) => c.nom_organ.toLowerCase().includes(q));
+  const matches = searchMatcher(organ);
+  return contracts.filter((c) => matches(c.nom_organ));
+}
+
+/** Bids received in open procedures. Minor and negotiated contracts invite few bidders by design. */
+export function summarizeCompetition(
+  contracts: Pick<CaibContract, "procediment" | "ofertes_rebudes">[]
+): { contracts: number; singleOffer: number; avgOffers: number } {
+  const open = contracts.filter((c) => c.procediment.startsWith("Obert") && c.ofertes_rebudes > 0);
+  return {
+    contracts: open.length,
+    singleOffer: open.filter((c) => c.ofertes_rebudes === 1).length,
+    avgOffers: open.length ? open.reduce((sum, c) => sum + c.ofertes_rebudes, 0) / open.length : 0,
+  };
+}
+
+/** Competition of one organ or company, next to that of the whole dataset. */
+export async function fetchCompetition(scope: { organ: string } | { id: string; name?: string }) {
+  const all = getContracts().filter(AWARDED);
+  const own = "organ" in scope
+    ? all.filter((c) => c.nom_organ === scope.organ)
+    : filterByAwardee(all, scope.id, scope.name);
+  return { own: summarizeCompetition(own), overall: summarizeCompetition(all) };
 }
 
 /** Convert a CaibContract to the public Contract interface. */
@@ -352,11 +374,9 @@ export async function fetchCompanies(
   let entries = Array.from(map.values());
 
   if (search) {
-    const q = search.toLowerCase();
-    entries = entries.filter(
-      (e) =>
-        e.denominacio_adjudicatari.toLowerCase().includes(q) ||
-        e.identificacio_adjudicatari.toLowerCase().includes(q)
+    const matches = searchMatcher(search);
+    entries = entries.filter((e) =>
+      matches(e.denominacio_adjudicatari, e.identificacio_adjudicatari)
     );
   }
 
@@ -412,11 +432,9 @@ export async function fetchCompaniesCount(
   let entries = Array.from(map.values());
 
   if (search) {
-    const q = search.toLowerCase();
-    entries = entries.filter(
-      (e) =>
-        e.denominacio_adjudicatari.toLowerCase().includes(q) ||
-        e.identificacio_adjudicatari.toLowerCase().includes(q)
+    const matches = searchMatcher(search);
+    entries = entries.filter((e) =>
+      matches(e.denominacio_adjudicatari, e.identificacio_adjudicatari)
     );
   }
 
@@ -465,10 +483,8 @@ export async function fetchOrgans(
   let entries = Array.from(map.values());
 
   if (search) {
-    const q = search.toLowerCase();
-    entries = entries.filter((e) =>
-      e.nom_organ.toLowerCase().includes(q)
-    );
+    const matches = searchMatcher(search);
+    entries = entries.filter((e) => matches(e.nom_organ));
   }
 
   const needsCurrentYear = sort.startsWith("current_year") || opts?.includeCurrentYear;
@@ -517,10 +533,8 @@ export async function fetchOrgansCount(search?: string): Promise<number> {
   let entries = Array.from(map.values());
 
   if (search) {
-    const q = search.toLowerCase();
-    entries = entries.filter((e) =>
-      e.nom_organ.toLowerCase().includes(q)
-    );
+    const matches = searchMatcher(search);
+    entries = entries.filter((e) => matches(e.nom_organ));
   }
 
   return entries.length;
@@ -993,7 +1007,9 @@ export async function fetchContracts(
     );
   }
   if (procediment) {
-    contracts = contracts.filter((c) => c.procediment === procediment);
+    // Historic rows capitalize differently ("Negociat sense Publicitat").
+    const wanted = procediment.toLowerCase();
+    contracts = contracts.filter((c) => c.procediment.toLowerCase() === wanted);
   }
   if (amountMin) {
     const min = parseFloat(amountMin);
@@ -1019,13 +1035,9 @@ export async function fetchContracts(
     );
   }
   if (search) {
-    const q = search.toLowerCase();
-    contracts = contracts.filter(
-      (c) =>
-        c.denominacio.toLowerCase().includes(q) ||
-        c.denominacio_adjudicatari.toLowerCase().includes(q) ||
-        c.nom_organ.toLowerCase().includes(q) ||
-        c.codi_expedient.toLowerCase().includes(q)
+    const matches = searchMatcher(search);
+    contracts = contracts.filter((c) =>
+      matches(c.denominacio, c.denominacio_adjudicatari, c.nom_organ, c.codi_expedient)
     );
   }
 
@@ -1083,7 +1095,9 @@ export async function fetchContractsCount(
     );
   }
   if (procediment) {
-    contracts = contracts.filter((c) => c.procediment === procediment);
+    // Historic rows capitalize differently ("Negociat sense Publicitat").
+    const wanted = procediment.toLowerCase();
+    contracts = contracts.filter((c) => c.procediment.toLowerCase() === wanted);
   }
   if (amountMin) {
     const min = parseFloat(amountMin);
@@ -1109,13 +1123,9 @@ export async function fetchContractsCount(
     );
   }
   if (search) {
-    const q = search.toLowerCase();
-    contracts = contracts.filter(
-      (c) =>
-        c.denominacio.toLowerCase().includes(q) ||
-        c.denominacio_adjudicatari.toLowerCase().includes(q) ||
-        c.nom_organ.toLowerCase().includes(q) ||
-        c.codi_expedient.toLowerCase().includes(q)
+    const matches = searchMatcher(search);
+    contracts = contracts.filter((c) =>
+      matches(c.denominacio, c.denominacio_adjudicatari, c.nom_organ, c.codi_expedient)
     );
   }
 

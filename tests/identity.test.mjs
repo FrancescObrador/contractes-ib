@@ -16,7 +16,7 @@ registerHooks({
 });
 
 const row = (id, name, amount, organ = "Conselleria A") => ({
-  nom_organ: organ, year: 2025, codi_expedient: "X", denominacio: "T",
+  nom_organ: organ, year: 2025, codi_expedient: "X", denominacio: "T", procediment: "Negociat sense Publicitat",
   identificacio_adjudicatari: id, denominacio_adjudicatari: name,
   import_adjudicacio_sense: amount, import_adjudicacio_amb_iva: amount,
   data_adjudicacio_contracte: "2025-01-01",
@@ -56,4 +56,20 @@ test("a full NIF keeps every spelling of the name, and organ filter accepts part
   assert.equal(await api.fetchContractsCount({ nif: "B00000001", awardee_name: "Empresa SL" }), 2);
   assert.equal(await api.fetchContractsCount({ nom_organ: "Conselleria A" }), 4);
   assert.equal(await api.fetchContractsCount({ nom_organ: "a i b" }), 1);
+});
+
+test("search ignores accents, case and word order", async () => {
+  const { searchMatcher } = await import(`${SRC}lib/search.ts`);
+  assert.equal(searchMatcher("balears educacio")("Conselleria d'Educació", "Illes Balears"), true);
+  assert.equal(searchMatcher("COLLEGI")("Col·legi públic"), true);
+  assert.equal(searchMatcher("educació sanitat")("Conselleria d'Educació"), false);
+  assert.equal(await api.fetchContractsCount({ search: "sola persóna" }), 1);
+  assert.equal(await api.fetchCompaniesCount("sl empresa"), 1);
+  assert.equal(await api.fetchContractsCount({ procediment: "Negociat sense publicitat" }), 6);
+});
+
+test("competition only counts open procedures with recorded offers", () => {
+  const c = (procediment, ofertes_rebudes) => ({ procediment, ofertes_rebudes });
+  const rows = [c("Obert", 1), c("Obert simplificat", 3), c("Obert", 0), c("Contracte menor", 1), c("Negociat sense publicitat", 1)];
+  assert.deepEqual(api.summarizeCompetition(rows), { contracts: 2, singleOffer: 1, avgOffers: 2 });
 });
