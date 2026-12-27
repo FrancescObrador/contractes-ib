@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { SITE_NAME } from "@/config/constants";
 import { fetchCompanyDetail } from "@/lib/api";
 import { formatCompactNumber, formatCompactShort, formatNumber, niceAxisTicks } from "@/lib/utils";
 
@@ -246,7 +247,7 @@ export default async function Image({ params }: Props) {
               </div>
             </div>
             <div style={{ display: "flex", fontSize: 30, fontWeight: 700, color: "#111827" }}>
-              contractes.cat
+              {SITE_NAME}
             </div>
           </div>
         </div>

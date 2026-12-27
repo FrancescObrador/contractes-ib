@@ -28,6 +28,7 @@ import type {
 import { DEFAULT_PAGE_SIZE, MINOR_CONTRACT_THRESHOLD } from "@/config/constants";
 import {
   buildCompanyIdentityKey,
+  isLegalEntityId,
   isMaskedCompanyId,
   normalizeCompanyName,
 } from "./company-identity";
@@ -97,6 +98,14 @@ function filterByOrgan(contracts: CaibContract[], organ: string): CaibContract[]
   }
   const matches = searchMatcher(organ);
   return contracts.filter((c) => matches(c.nom_organ));
+}
+
+/** Most recent award in the data (the source has a few dates in the future). */
+export async function fetchLatestDate(): Promise<string> {
+  const today = new Date().toISOString().slice(0, 10);
+  return getContracts()
+    .map((c) => bestDate(c).slice(0, 10))
+    .reduce((max, d) => (d > max && d <= today ? d : max), "");
 }
 
 /** Bids received in open procedures. Minor and negotiated contracts invite few bidders by design. */
@@ -448,7 +457,8 @@ export async function fetchCompanyIdsPage(
 ): Promise<string[]> {
   const contracts = getContracts().filter(AWARDED);
   const map = groupByCompany(contracts);
-  const ids = Array.from(map.keys()).filter((id) => !isMaskedCompanyId(id));
+  // Possible natural persons do not go to search engines.
+  const ids = Array.from(map.keys()).filter(isLegalEntityId);
   ids.sort();
   return ids.slice(offset, offset + limit);
 }
@@ -1233,7 +1243,8 @@ export async function fetchTopCompaniesInMinorRiskBand(limit: number): Promise<
         c.import_adjudicacio_sense <= MINOR_CONTRACT_THRESHOLD
     );
 
-  const map = groupByCompany(contracts);
+  // Natural persons are left out of this ranking.
+  const map = groupByCompany(contracts.filter((c) => isLegalEntityId(c.identificacio_adjudicatari)));
   return Array.from(map.values())
     .sort((a, b) => b.count - a.count)
     .slice(0, limit)

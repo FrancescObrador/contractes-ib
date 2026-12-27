@@ -18,7 +18,7 @@ import SharePageButton from "@/components/ui/SharePageButton";
 export const metadata: Metadata = {
   title: "Anàlisi",
   description:
-    "Monitoratge ciutadà de contractes menors: risc de concentració al llindar i pes dels menors sobre el total de contractació.",
+    "Monitoratge ciutadà de contractes menors: concentració a prop del llindar i pes dels menors sobre el total de contractació.",
 };
 
 function estimateExpectedRiskBandCount(
@@ -136,25 +136,25 @@ export default async function AnalisiPage() {
 
       <section className="mb-12">
         <h2 className="text-2xl font-bold text-gray-900 mb-3">
-          1) Senyal de risc al llindar dels 15.000 EUR
+          1) Concentració a prop del llindar dels 15.000 EUR
         </h2>
         <p className="text-gray-600 mb-5">
           Monitoritzem explícitament el percentatge de contractes menors
           adjudicats entre 14.900 i 14.999,99 EUR (sense IVA).
         </p>
 
-        <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4">
-          <p className="text-sm font-semibold text-red-900">Lectura ràpida</p>
-          <p className="mt-1 text-sm text-red-800">
+        <div className="mb-6 rounded-lg border border-gray-200 bg-gray-50 p-4">
+          <p className="text-sm font-semibold text-gray-700">Lectura ràpida</p>
+          <p className="mt-1 text-sm text-gray-700">
             {riskBandPct !== null
               ? `${riskBandPct.toFixed(2)}% dels contractes menors (500-14.999,99 EUR) cauen dins la franja 14.900-14.999,99 EUR (${formatNumber(riskBandCount)} contractes${
                   oneInN ? `, aproximadament 1 de cada ${oneInN}` : ""
                 }).`
               : "No hi ha dades suficients per calcular aquest indicador."}
           </p>
-          <p className="mt-1 text-xs text-red-700">
-            Aquesta concentració és un indicador de risc i no és, per si sola,
-            una prova de fraccionament o irregularitat.
+          <p className="mt-1 text-xs text-gray-700">
+            Aquesta concentració és una dada estadística i no és
+            cap prova de fraccionament ni d&apos;irregularitat.
           </p>
         </div>
 
@@ -188,7 +188,7 @@ export default async function AnalisiPage() {
           <p className="text-sm text-amber-900">
             {expectedRiskBandCount !== null && expectedRiskBandAmount !== null
               ? `Si la cua seguís una forma suau de tipus exponencial (sense acumulació al llindar), esperaríem aproximadament ${formatNumber(Math.round(expectedRiskBandCount))} contractes a la franja 14.900-14.999,99 EUR (entorn de ${formatCompactNumber(expectedRiskBandAmount)}). Observem ${formatNumber(riskBandCount)} contractes per ${formatCompactNumber(riskBandAmount)}. Això són ${formatNumber(Math.round(Math.max(0, excessRiskBandCount || 0)))} contractes i ${formatCompactNumber(Math.max(0, excessRiskBandAmount || 0))} per sobre de l'esperat.`
-              : `La concentració al tram 14.900-14.999,99 EUR es manté com a senyal de risc, però no hi ha prou estabilitat estadística per estimar un valor esperat robust.`}
+              : `La concentració al tram 14.900-14.999,99 EUR es mostra com a dada estadística, però no hi ha prou estabilitat estadística per estimar un valor esperat robust.`}
           </p>
           <p className="mt-1 text-xs text-amber-800">
             Interpretació prudent: és un indicador de possible menor competència
@@ -204,7 +204,7 @@ export default async function AnalisiPage() {
         </h2>
         <p className="text-gray-600 mb-5">
           Transparència per prioritzar revisió pública: aquests rànquings
-          mostren volum en la franja de risc, no culpabilitat.
+          mostren volum en aquesta franja; tenir-hi contractes és legal i no indica cap irregularitat.
         </p>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

@@ -42,7 +42,7 @@ export const metadata: Metadata = {
     description: SITE_DESCRIPTION,
   },
   other: {
-    "twitter:domain": "www.contractes.cat",
+    "twitter:domain": new URL(SITE_URL).host,
   },
 };
 

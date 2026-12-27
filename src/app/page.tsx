@@ -162,7 +162,6 @@ export default async function HomePage() {
           </div>
           <div className="mb-2 hidden flex-wrap items-center justify-center gap-4 text-xs text-gray-500 sm:flex">
             <Link href="/empreses" className="underline hover:text-gray-800">Rànquing empreses</Link>
-            <Link href="/persones" className="underline hover:text-gray-800">Cerca persones</Link>
             <Link href="/organismes" className="underline hover:text-gray-800">Rànquing organismes</Link>
             <Link href="/contractes" className="underline hover:text-gray-800">Explorador contractes</Link>
           </div>
@@ -426,10 +425,10 @@ export default async function HomePage() {
             </div>
             <div className="flex-1 min-w-0">
               <p className="font-semibold text-amber-900">
-                Anàlisi de risc: contractes menors concentrats al llindar dels 15.000 €
+                Contractes menors a prop del llindar dels 15.000 €
               </p>
               <p className="mt-1 text-sm text-amber-800">
-                Detectem si hi ha una acumulació inusual de contractes just per sota del llindar legal. Podria indicar fraccionament per evitar licitació pública.
+                Distribució estadística dels imports just per sota del llindar legal. No implica cap irregularitat en cap contracte concret.
               </p>
               <Link href="/analisi" className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-amber-900 underline hover:text-amber-700">
                 Veure l&apos;anàlisi completa
@@ -495,7 +494,7 @@ export default async function HomePage() {
             </div>
             <h3 className="mb-1 font-semibold text-amber-900">Anàlisi</h3>
             <p className="text-sm text-amber-800">
-              Detecció de patrons de risc i anàlisi del pes dels contractes menors.
+              Distribució per imports i pes dels contractes menors.
             </p>
           </Link>
         </section>

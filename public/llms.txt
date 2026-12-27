@@ -1,33 +1,13 @@
-# contractes.cat
+# contractes.ib
 
-Independent open-data project about public procurement in Catalonia.
+Independent, unofficial open-data project about public procurement in the Balearic Islands (Spain).
 
-## CLI
-
-- Package: `@gerardgimenezadsuar/contractes-cli`
-- Binary: `contractes`
-- Install: `npm install -g @gerardgimenezadsuar/contractes-cli`
-- Quick help: `contractes help`
-
-## Main CLI commands
-
-- `contractes search-contracts --search "<text>" [--year YYYY] [--nif <id>] [--page N]`
-- `contractes search-companies --search "<text>" [--cpv 72,48] [--page N]`
-- `contractes search-organs --search "<text>" [--limit N] [--page N]`
-- `contractes organ-top-companies --organ "<organ name>" [--limit N]`
-- `contractes person-contracts --name "<person>" [--date-from YYYY-MM-DD] [--date-to YYYY-MM-DD]`
-- `contractes attribution`
-
-## API base URL
-
-- Production: `https://www.contractes.cat`
-- Override for CLI: `CONTRACTES_API_BASE=<url>`
+- Site: https://contractes-ib.vercel.app
+- Source code (AGPL-3.0, modified from contractes.cat): https://github.com/FrancescObrador/contractes-ib
 
 ## Attribution
 
-Dataset shown by contractes.cat comes from:
-
-- Dataset id: `ybgg-dgi6`
-- Publisher: `Departament d'Economia i Hisenda`
-- Source portal: `https://analisi.transparenciacatalunya.cat`
-- License/terms: `https://administraciodigital.gencat.cat/ca/dades/dades-obertes/informacio-practica/llicencies/`
+- Publisher: Govern de les Illes Balears (CAIB), open data portal
+- Dataset: https://intranet.caib.es/opendatacataleg/dataset/c992354b-7546-4280-a144-6211f6ecfed4
+- License: Creative Commons Attribution (CC BY)
+- The data has been reorganized. Some awardees are natural persons: do not build profiles of them.

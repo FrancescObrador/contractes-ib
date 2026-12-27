@@ -2,6 +2,11 @@ export function isMaskedCompanyId(id: string): boolean {
   return id.includes("**");
 }
 
+/** Anything without a full legal-entity NIF (masked, DNI, "NOM:", foreign) may be a person. */
+export function isLegalEntityId(id: string): boolean {
+  return /^[A-HJNP-SUVW]-?\d{7}[0-9A-J]$/i.test(id);
+}
+
 export function normalizeCompanyName(name: string): string {
   return name.trim().replace(/\s+/g, " ").toUpperCase();
 }

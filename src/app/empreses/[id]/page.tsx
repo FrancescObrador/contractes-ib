@@ -28,7 +28,7 @@ import SharePageButton from "@/components/ui/SharePageButton";
 import CompanyCounterpartyTable from "@/components/company/CompanyCounterpartyTable";
 import BormeSummaryCard from "@/components/company/BormeSummaryCard";
 import { loadAdminHistory } from "@/lib/borme";
-import { buildCompanyHref, isMaskedCompanyId } from "@/lib/company-identity";
+import { buildCompanyHref, isLegalEntityId, isMaskedCompanyId } from "@/lib/company-identity";
 
 export const revalidate = 21600;
 
@@ -71,6 +71,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
       "contractació pública Illes Balears",
     ],
     openGraphType: "article",
+    noindex: !isLegalEntityId(canonicalCompanyId),
   });
 }
 

@@ -133,7 +133,7 @@ export default function CompanySearch() {
     <div ref={containerRef} className="relative w-full max-w-3xl lg:mx-auto lg:max-w-[40.5rem]">
       <p className="mb-2 text-sm font-medium text-gray-700">Què vols cercar?</p>
       <div className="mb-2 grid grid-cols-1 gap-2 lg:flex lg:justify-center lg:gap-3">
-        {(["empresa", "organisme", "persona"] as SearchMode[]).map((searchMode) => (
+        {(["empresa", "organisme"] as SearchMode[]).map((searchMode) => (
           <button
             key={searchMode}
             type="button"

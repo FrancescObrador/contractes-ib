@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SITE_NAME, GITHUB_URL, CAIB_DATASET_URL, CREATOR_NAME, CREATOR_URL } from "@/config/constants";
+import { SITE_NAME, GITHUB_URL, CAIB_DATASET_URL, MAINTAINER_NAME, MAINTAINER_URL, UPSTREAM_URL } from "@/config/constants";
+import { fetchLatestDate } from "@/lib/api";
+import { formatDate } from "@/lib/utils";
 import SharePageButton from "@/components/ui/SharePageButton";
 
 export const metadata: Metadata = {
   title: "Sobre el projecte",
   description:
-    "Informació sobre contractes.cat, les dades, la metodologia i l'avís legal.",
+    "Informació sobre contractes.ib, les dades, la metodologia i l'avís legal.",
 };
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const latestDate = await fetchLatestDate();
   return (
     <div className="max-w-3xl mx-auto px-4 py-8">
       <div className="mb-8 flex items-start justify-between gap-3">
@@ -79,7 +82,7 @@ export default function AboutPage() {
         <div className="bg-gray-50 rounded-lg p-4 text-sm text-gray-600">
           <p className="font-medium text-gray-900 mb-2">Detalls tècnics:</p>
           <ul className="list-disc list-inside space-y-1">
-            <li>Format: CSV estàtic (actualització trimestral)</li>
+            <li>Format: CSV estàtic (actualització trimestral). Darrera adjudicació inclosa: {formatDate(latestDate)}</li>
             <li>Mida: ~19 MB (~36.000 registres), més l&apos;històric 2008-2017</li>
             <li>Les dades es descarreguen i processen a cada desplegament</li>
             <li>
@@ -135,19 +138,15 @@ export default function AboutPage() {
           Qui som
         </h2>
         <p className="text-gray-600 mb-4">
-          {SITE_NAME} ha estat creat i publicat com a codi obert per{" "}
-          <a
-            href={CREATOR_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-blue-600 hover:underline font-medium"
-          >
-            {CREATOR_NAME}
+          {SITE_NAME} el manté{" "}
+          <a href={MAINTAINER_URL} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline font-medium">
+            {MAINTAINER_NAME}
+          </a>{" "}
+          a partir del codi obert de{" "}
+          <a href={UPSTREAM_URL} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+            contractes.cat
           </a>
-          , una empresa d&apos;enginyeria d&apos;intel&middot;lig&egrave;ncia
-          artificial amb seu a Barcelona, Catalunya. Creiem en l&apos;ús de la
-          tecnologia per millorar la transparència i l&apos;accés a la
-          informació pública.
+          , adaptat a les Illes Balears. Els autors originals no en són responsables.
         </p>
       </section>
 

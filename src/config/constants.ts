@@ -44,7 +44,10 @@ export const PROCEDURE_TYPES = [
 export const SITE_NAME = "contractes.ib";
 export const SITE_DESCRIPTION =
   "Contractació pública a les Illes Balears: cercador de contractes públics i anàlisi d'adjudicacions per empreses, organismes i persones.";
-export const SITE_URL = "https://contractes.ib";
-export const GITHUB_URL = "https://github.com/gerardgimenezadsuar/contractes-cat";
-export const CREATOR_NAME = "Ciència de Dades";
-export const CREATOR_URL = "https://cienciadedades.cat";
+export const SITE_URL = "https://contractes-ib.vercel.app";
+// AGPL-3.0 s.13: must point to the source of this modified version.
+export const GITHUB_URL = "https://github.com/FrancescObrador/contractes-ib";
+export const UPSTREAM_URL = "https://github.com/gerardgimenezadsuar/contractes-cat";
+export const MAINTAINER_NAME = "FrancescObrador";
+export const MAINTAINER_URL = "https://github.com/FrancescObrador";
+export const DATA_LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/";

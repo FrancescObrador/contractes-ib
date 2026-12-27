@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { SITE_NAME } from "@/config/constants";
 import {
   fetchTotalContracts,
   fetchTotalAmount,
@@ -62,7 +63,7 @@ export default async function Image() {
                 color: "#111827",
               }}
             >
-              contractes.cat
+              {SITE_NAME}
             </div>
             <div
               style={{

@@ -12,6 +12,8 @@ interface EntityMetadataConfig {
   imageAlt: string;
   keywords?: string[];
   openGraphType?: OgType;
+  /** Pages about natural persons stay out of search engines. */
+  noindex?: boolean;
 }
 
 interface JsonLdEntityConfig {
@@ -42,6 +44,7 @@ export function buildEntityMetadata(config: EntityMetadataConfig): Metadata {
     title: config.title,
     description: config.description,
     keywords: config.keywords,
+    ...(config.noindex ? { robots: { index: false, follow: false } } : {}),
     alternates: {
       canonical: canonicalUrl,
     },

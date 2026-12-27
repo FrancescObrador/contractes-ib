@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { SITE_NAME, GITHUB_URL, CAIB_DATASET_URL, CREATOR_NAME, CREATOR_URL } from "@/config/constants";
+import { SITE_NAME, GITHUB_URL, CAIB_DATASET_URL, DATA_LICENSE_URL } from "@/config/constants";
 
 export default function Footer() {
   return (
@@ -19,11 +19,6 @@ export default function Footer() {
               <li>
                 <Link href="/empreses" prefetch className="text-gray-600 hover:text-gray-900">
                   Empreses
-                </Link>
-              </li>
-              <li>
-                <Link href="/persones" prefetch className="text-gray-600 hover:text-gray-900">
-                  Persones
                 </Link>
               </li>
               <li>
@@ -88,21 +83,11 @@ export default function Footer() {
             </ul>
           </div>
         </div>
-        <div className="border-t border-gray-200 mt-8 pt-4 text-center text-xs text-gray-500 space-y-1">
+        <div className="border-t border-gray-200 mt-8 pt-4 text-center text-xs text-gray-500">
           <p>
-            Creat i publicat com a codi obert per{" "}
-            <a
-              href={CREATOR_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-medium text-gray-700 hover:text-gray-900 underline"
-            >
-              {CREATOR_NAME}
-            </a>
-            , empresa d&apos;enginyeria d&apos;IA a Barcelona.
-          </p>
-          <p className="text-gray-400">
-            Dades del portal de Dades Obertes CAIB · No és un web oficial del Govern de les Illes Balears
+            Font: Govern de les Illes Balears, Dades Obertes CAIB (
+            <a href={DATA_LICENSE_URL} target="_blank" rel="noopener noreferrer" className="underline">CC BY</a>
+            ), dades reorganitzades · No és un web oficial del Govern de les Illes Balears
           </p>
         </div>
       </div>

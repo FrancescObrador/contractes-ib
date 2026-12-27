@@ -1,184 +1,119 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { SITE_NAME, GITHUB_URL, CREATOR_NAME, CREATOR_URL } from "@/config/constants";
+import type { ReactNode } from "react";
+import {
+  SITE_NAME,
+  GITHUB_URL,
+  UPSTREAM_URL,
+  CAIB_DATASET_URL,
+  DATA_LICENSE_URL,
+  MAINTAINER_NAME,
+  MAINTAINER_URL,
+} from "@/config/constants";
 
 export const metadata: Metadata = {
   title: "Avís legal i privacitat",
-  description:
-    "Informació legal, privacitat i ús d'analítica de contractes.cat.",
+  description: `Avís legal, origen de les dades i protecció de dades personals de ${SITE_NAME}.`,
 };
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="mb-8 space-y-3 text-gray-700">
+      <h2 className="text-xl font-bold text-gray-900">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function A({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+      {children}
+    </a>
+  );
+}
 
 export default function LegalPage() {
   return (
     <div className="max-w-3xl mx-auto px-4 py-8">
-      <h1 className="text-3xl font-bold text-gray-900 mb-6">
-        Avís legal i privacitat
-      </h1>
+      <h1 className="text-3xl font-bold text-gray-900 mb-6">Avís legal i privacitat</h1>
 
-      <section className="mb-8 rounded-lg border border-amber-200 bg-amber-50 p-5">
-        <h2 className="text-lg font-semibold text-amber-900 mb-2">Resum curt</h2>
-        <p className="text-sm text-amber-900">
-          {SITE_NAME} és un projecte independent. No fem perfilat personal ni
-          publicitat dirigida. Només utilitzem analítica agregada per entendre
-          l&apos;ús general del web.
+      <Section title="Responsable del web">
+        <p>
+          {SITE_NAME} és un projecte independent, no oficial i sense ànim de lucre, mantingut per{" "}
+          <A href={MAINTAINER_URL}>{MAINTAINER_NAME}</A>, que és responsable del tractament de les dades
+          personals que hi apareixen. No té cap vinculació amb el Govern de les Illes Balears.
         </p>
-      </section>
+      </Section>
 
-      <section className="mb-8">
-        <h2 className="text-xl font-bold text-gray-900 mb-3">Responsable del web</h2>
-        <p className="text-gray-700 mb-3">
-          Aquest web és un projecte independent i no oficial. El seu objectiu és
-          facilitar la transparència sobre la contractació pública a les Illes Balears a
-          partir de dades obertes.
+      <Section title="Origen i límits de les dades">
+        <p>
+          Font: <A href={CAIB_DATASET_URL}>contractes públics del Govern de les Illes Balears</A>, publicats
+          amb llicència <A href={DATA_LICENSE_URL}>Creative Commons Reconeixement (CC BY)</A>, i la
+          plataforma de contractació de la CAIB per als contractes anteriors a 2017. Les dades s&apos;han
+          reorganitzat i agregat; el Govern no hi dona suport ni n&apos;és responsable.
         </p>
-        <p className="text-gray-700">
-          Responsable del tractament:{" "}
-          <a
-            href={CREATOR_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-blue-600 hover:underline"
-          >
-            {CREATOR_NAME}
-          </a>
-          , com a titular del projecte {SITE_NAME}.
+        <p>
+          Poden contenir errors o estar incompletes. La informació oficial és la de la font. Els rànquings i
+          percentatges són estadístics: aparèixer-hi és legal i no indica cap irregularitat.
         </p>
-      </section>
+      </Section>
 
-      <section className="mb-8">
-        <h2 className="text-xl font-bold text-gray-900 mb-3">Quines dades tractem</h2>
-        <p className="text-gray-700 mb-3">
-          No demanem registre, no recollim noms, correus electrònics ni altres
-          dades identificatives mitjançant formularis propis.
+      <Section title="Dades personals que es mostren">
+        <p>
+          Quan l&apos;adjudicatari d&apos;un contracte és una persona física (per exemple, un autònom), es
+          mostra el que publica la font: nom, NIF parcialment ocult, objecte, import i data del contracte. No
+          s&apos;hi afegeixen adreces, contactes ni altres dades.
         </p>
-        <p className="text-gray-700">
-          Tractem únicament dades tècniques mínimes de navegació necessàries per
-          operar el servei i mesurar-ne l&apos;ús de forma agregada. Tampoc venem
-          dades ni les cedim per a finalitats comercials.
+        <p>
+          <strong>Finalitat:</strong> facilitar el control ciutadà de la contractació pública.{" "}
+          <strong>Base jurídica:</strong> interès legítim (article 6.1.f del RGPD) sobre informació que
+          l&apos;Administració ha de publicar segons l&apos;article 8.1.a de la Llei 19/2013, de
+          transparència. No es prenen decisions automatitzades ni es venen dades.
         </p>
-      </section>
+        <p>
+          <strong>Conservació:</strong> mentre la font les publiqui o fins que se n&apos;estimi
+          l&apos;oposició o supressió. Les fitxes d&apos;adjudicataris sense NIF d&apos;entitat demanen als cercadors que no les
+          indexin.
+        </p>
+      </Section>
 
-      <section className="mb-8">
-        <h2 className="text-xl font-bold text-gray-900 mb-3">
-          Finalitats i base jurídica
-        </h2>
-        <p className="text-gray-700 mb-3">
-          Finalitats del tractament:
+      <Section title="Càrrecs societaris (BORME)">
+        <p>
+          Quan la cerca de persones està activa, mostra càrrecs de societats publicats al Butlletí Oficial del
+          Registre Mercantil i els relaciona amb els contractes d&apos;aquestes empreses. Hi pot haver persones amb el mateix nom.
+          La finalitat i la base jurídica són el control ciutadà i l&apos;interès legítim (article 6.1.f del
+          RGPD). Aquestes pàgines no s&apos;indexen i pots oposar-t&apos;hi.
         </p>
-        <ul className="list-disc list-inside text-gray-700 space-y-1 mb-3">
-          <li>Operació tècnica, seguretat i prevenció d&apos;abús.</li>
-          <li>Mesura agregada d&apos;ús i rendiment per millorar el servei.</li>
-        </ul>
-        <p className="text-gray-700 mb-3">
-          Base jurídica principal: interès legítim del responsable (article
-          6.1.f RGPD) per mantenir, assegurar i millorar el servei.
-        </p>
-        <p className="text-gray-700">
-          En matèria de cookies/tecnologies similars, apliquem criteri estricte
-          de minimització i transparència conforme la LSSI i la Guia de cookies
-          de l&apos;AEPD.
-        </p>
-      </section>
+      </Section>
 
-      <section className="mb-8">
-        <h2 className="text-xl font-bold text-gray-900 mb-3">
-          Analítica d&apos;ús (Vercel Analytics)
-        </h2>
-        <p className="text-gray-700 mb-3">
-          Utilitzem Vercel Analytics per obtenir mètriques agregades d&apos;ús
-          (per exemple, visites de pàgina i rendiment general), amb finalitat
-          exclusivament estadística i de millora tècnica del servei.
+      <Section title="Els teus drets">
+        <p>
+          Pots demanar accés, rectificació, supressió, limitació o oposició. Contacta amb el responsable a
+          través del seu <A href={MAINTAINER_URL}>perfil de GitHub</A> o obre una{" "}
+          <A href={`${GITHUB_URL}/issues`}>incidència</A>. Les incidències són públiques: no hi escriguis
+          dades personals, només demana que et contactem. També pots reclamar a
+          l&apos;<A href="https://www.aepd.es">Agència Espanyola de Protecció de Dades</A>.
         </p>
-        <p className="text-gray-700 mb-3">
-          Segons la configuració actual del projecte, no fem perfilat d&apos;usuari
-          ni intentem identificar persones de manera individual.
-        </p>
-        <p className="text-gray-700">
-          Si en el futur s&apos;afegeixen tecnologies de seguiment que exigeixin
-          consentiment previ, s&apos;implementarà el mecanisme corresponent abans
-          d&apos;activar-les.
-        </p>
-      </section>
+      </Section>
 
-      <section className="mb-8">
-        <h2 className="text-xl font-bold text-gray-900 mb-3">
-          Encarregats del tractament i transferències internacionals
-        </h2>
-        <p className="text-gray-700 mb-3">
-          El servei pot utilitzar proveïdors tècnics (encarregats del
-          tractament), incloent Vercel per hosting i analítica.
+      <Section title="Visitants del web">
+        <p>
+          No hi ha registre, formularis ni publicitat. Vercel allotja el web i en mesura l&apos;ús de forma
+          agregada amb Vercel Analytics, i pot tractar dades tècniques com l&apos;adreça IP fora de la Unió
+          Europea amb les garanties que descriu la seva{" "}
+          <A href="https://vercel.com/legal/privacy-policy">política de privacitat</A>.
         </p>
-        <p className="text-gray-700 mb-3">
-          Quan correspongui, les transferències internacionals de dades es
-          basaran en garanties adequades previstes al RGPD (com clàusules
-          contractuals tipus) segons la documentació del proveïdor.
-        </p>
-        <a
-          href="https://vercel.com/legal/privacy-policy"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-blue-600 hover:underline"
-        >
-          Política de privacitat de Vercel
-        </a>
-      </section>
+      </Section>
 
-      <section className="mb-8">
-        <h2 className="text-xl font-bold text-gray-900 mb-3">
-          Conservació de dades
-        </h2>
-        <p className="text-gray-700">
-          Conservem les dades tècniques durant el temps necessari per operar i
-          protegir el servei, i les dades analítiques en format agregat mentre
-          siguin útils per seguiment d&apos;ús i millora del producte.
+      <Section title="Codi font">
+        <p>
+          Aquest web és una versió modificada de <A href={UPSTREAM_URL}>contractes.cat</A>, amb llicència GNU
+          AGPL v3. El <A href={GITHUB_URL}>codi d&apos;aquesta versió</A> és públic. Els autors originals no
+          són responsables d&apos;aquest web.
         </p>
-      </section>
+      </Section>
 
-      <section className="mb-8">
-        <h2 className="text-xl font-bold text-gray-900 mb-3">
-          Drets de les persones usuàries
-        </h2>
-        <p className="text-gray-700 mb-3">
-          Pots exercir, quan sigui aplicable, els drets d&apos;accés,
-          rectificació, supressió, oposició, limitació i portabilitat.
-        </p>
-        <p className="text-gray-700">
-          També tens dret a presentar reclamació davant l&apos;autoritat de
-          control competent (AEPD).
-        </p>
-      </section>
-
-      <section className="mb-8">
-        <h2 className="text-xl font-bold text-gray-900 mb-3">Canvis en aquesta política</h2>
-        <p className="text-gray-700">
-          Aquesta pàgina es revisarà si canvia el funcionament del web, els
-          proveïdors o la normativa aplicable. Data d&apos;última actualització:
-          9 de febrer de 2026.
-        </p>
-      </section>
-
-      <section>
-        <h2 className="text-xl font-bold text-gray-900 mb-3">Contacte i incidències</h2>
-        <p className="text-gray-700 mb-3">
-          Si detectes algun problema legal o de privacitat, obre una issue a{" "}
-          <a
-            href={`${GITHUB_URL}/issues`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-blue-600 hover:underline"
-          >
-            GitHub
-          </a>
-          .
-        </p>
-        <p className="text-gray-700">
-          Pots ampliar context sobre el projecte a{" "}
-          <Link href="/about" className="text-blue-600 hover:underline">
-            la pàgina Sobre
-          </Link>
-          .
-        </p>
-      </section>
+      <p className="text-sm text-gray-500">Darrera actualització d&apos;aquest avís: 27 de desembre de 2026.</p>
     </div>
   );
 }

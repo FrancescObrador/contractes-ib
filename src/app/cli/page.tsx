@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { SITE_NAME } from "@/config/constants";
 
 export const metadata: Metadata = {
-  title: "CLI oficial",
+  title: "CLI",
   description:
-    "Instal·lació i ús de la CLI de contractes.cat per consultar contractació pública de les Illes Balears.",
+    "Instal·lació i ús de la CLI de codi obert de contractes.cat per consultar contractació pública de les Illes Balears.",
 };
 
 export default function CliPage() {
@@ -45,10 +45,10 @@ contractes attribution`}</code>
       <section className="mb-8">
         <h2 className="text-xl font-bold text-gray-900 mb-3">Configuració</h2>
         <p className="text-gray-700 mb-3">
-          Per apuntar a una altra instància API:
+          La CLI és del projecte original i per defecte consulta les dades de Catalunya. Per consultar les de les Illes Balears cal indicar aquesta adreça:
         </p>
         <pre className="bg-gray-900 text-gray-100 rounded-lg p-4 overflow-x-auto text-sm">
-          <code>CONTRACTES_API_BASE=http://localhost:3000 contractes search-contracts --search salut</code>
+          <code>CONTRACTES_API_BASE=https://contractes-ib.vercel.app contractes search-contracts --search salut</code>
         </pre>
       </section>
 
