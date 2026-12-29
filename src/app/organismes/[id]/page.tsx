@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { cache } from "react";
+import { safeDecodeURIComponent } from "@/lib/request-utils";
 import CompetitionCard from "@/components/ui/CompetitionCard";
 import {
   fetchCompetition,
@@ -39,17 +41,20 @@ const getOrganDetail = cache(async (id: string) => fetchOrganDetail(id));
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
-  const decodedId = decodeURIComponent(id);
+  const decodedId = safeDecodeURIComponent(id);
+  if (!decodedId) {
+    return { title: "Organisme no trobat", robots: { index: false, follow: false } };
+  }
   const { organ } = await getOrganDetail(decodedId);
-  const organName = organ?.nom_organ || decodedId;
-  const canonicalOrganId = organ?.nom_organ || decodedId;
-  const totalAmount = parseFloat(organ?.total || "0");
   const totalContracts = parseInt(organ?.num_contracts || "0", 10);
-  const description = organ
-    ? `${formatCompactNumber(totalAmount)} adjudicats en ${formatNumber(totalContracts)} contractes públics per ${organName}.`
-    : `Detall dels contractes públics de ${organName}.`;
+  if (!organ || totalContracts <= 0) {
+    return { title: "Organisme no trobat", robots: { index: false, follow: false } };
+  }
+  const organName = organ.nom_organ;
+  const totalAmount = parseFloat(organ.total || "0");
+  const description = `${formatCompactNumber(totalAmount)} adjudicats en ${formatNumber(totalContracts)} contractes públics per ${organName}.`;
 
-  const entityPath = `/organismes/${encodeURIComponent(canonicalOrganId)}`;
+  const entityPath = `/organismes/${encodeURIComponent(organName)}`;
   return buildEntityMetadata({
     title: organName,
     description,
@@ -68,7 +73,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function OrganDetailPage({ params }: Props) {
   const { id } = await params;
-  const decodedId = decodeURIComponent(id);
+  const decodedId = safeDecodeURIComponent(id);
+  if (!decodedId) notFound();
 
   const [{ organ, yearly }, recentContracts, topCompanies, competition] = await Promise.all([
     getOrganDetail(decodedId),
@@ -77,15 +83,8 @@ export default async function OrganDetailPage({ params }: Props) {
     fetchCompetition({ organ: decodedId }),
   ]);
 
-  if (!organ) {
-    return (
-      <div className="max-w-7xl mx-auto px-4 py-8">
-        <p className="text-gray-500">No s&apos;ha trobat l&apos;organisme.</p>
-        <Link href="/organismes" className="text-blue-600 hover:underline mt-4 inline-block">
-          Tornar a organismes
-        </Link>
-      </div>
-    );
+  if (!organ || parseInt(organ.num_contracts || "0", 10) <= 0) {
+    notFound();
   }
 
   const totalAmount = parseFloat(organ.total);

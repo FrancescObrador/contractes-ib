@@ -1,5 +1,6 @@
 import type { BormeAdminSpan } from "@/lib/borme";
 import { toTitleCase } from "@/lib/person-utils";
+import { getSafeBormePdfUrl } from "@/lib/utils";
 
 const ACTIVE_POSITION_ROLES = new Set([
   "ADMINISTRADOR",
@@ -80,7 +81,7 @@ function pickCurrentByRole(spans: BormeAdminSpan[], roleSet: Set<string>): Activ
         isApoderado: span.relation_type === "APODERADO",
         dateStart: span.date_start,
         dateEnd: span.date_end,
-        sourcePdf: span.source_pdf,
+        sourcePdf: getSafeBormePdfUrl(span.source_pdf),
       });
     }
   }

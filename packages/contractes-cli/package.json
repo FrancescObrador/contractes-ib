@@ -1,7 +1,8 @@
 {
-  "name": "@gerardgimenezadsuar/contractes-cli",
+  "name": "contractes-ib-cli",
   "version": "0.1.0",
-  "description": "CLI to query Illes Balears public contract data from contractes.cat",
+  "private": true,
+  "description": "CLI to query Illes Balears public contract data from contractes.ib",
   "type": "module",
   "bin": {
     "contractes": "bin/contractes.js"
@@ -15,27 +16,21 @@
   },
   "keywords": [
     "contractes",
-    "contractes-cat",
+    "contractes-ib",
     "illes-balears",
     "public-procurement",
     "open-data",
-    "socrata",
-    "cli",
-    "chatgpt",
-    "claude",
-    "ai-agent"
+    "caib",
+    "cli"
   ],
   "license": "AGPL-3.0",
-  "homepage": "https://www.contractes.cat",
+  "homepage": "https://contractes-ib.vercel.app",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/gerardgimenezadsuar/contractes-cat.git",
+    "url": "git+https://github.com/FrancescObrador/contractes-ib.git",
     "directory": "packages/contractes-cli"
   },
   "bugs": {
-    "url": "https://github.com/gerardgimenezadsuar/contractes-cat/issues"
-  },
-  "publishConfig": {
-    "access": "public"
+    "url": "https://github.com/FrancescObrador/contractes-ib/issues"
   }
 }

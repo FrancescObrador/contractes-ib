@@ -1,5 +1,6 @@
 import type { BormeAdminSpan } from "@/lib/borme";
 import { toTitleCase } from "@/lib/person-utils";
+import { getSafeBormePdfUrl } from "@/lib/utils";
 
 const ROLE_LABELS: Record<string, string> = {
   ADMINISTRADOR:    "Administrador/a",
@@ -108,6 +109,7 @@ function renderGroupedRows(groupLabel: string, rows: BormeAdminSpan[]) {
 }
 
 function AdminRow({ span, isActive }: { span: BormeAdminSpan; isActive: boolean }) {
+  const safePdfUrl = getSafeBormePdfUrl(span.source_pdf);
   return (
     <tr className="border-b border-gray-100 last:border-b-0">
       <td className="py-2.5 px-4 text-gray-900 font-medium">
@@ -128,9 +130,9 @@ function AdminRow({ span, isActive }: { span: BormeAdminSpan; isActive: boolean 
         {span.date_end ? formatBormeDate(span.date_end) : "—"}
       </td>
       <td className="py-2.5 px-4">
-        {span.source_pdf ? (
+        {safePdfUrl ? (
           <a
-            href={span.source_pdf}
+            href={safePdfUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="text-blue-600 hover:underline text-xs"

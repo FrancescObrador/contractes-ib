@@ -87,12 +87,43 @@ export function isSuspiciousContractDate(dateStr: string | undefined): boolean {
   return year < 2000 || year > currentYear + 1;
 }
 
+export function sanitizeHttpUrl(raw: string | null | undefined): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    if (parsed.username !== "" || parsed.password !== "") return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+export function getSafeBormePdfUrl(raw: string | null | undefined): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return null;
+    if (parsed.port !== "" && parsed.port !== "443") return null;
+    if (parsed.username !== "" || parsed.password !== "") return null;
+    const host = parsed.hostname.toLowerCase();
+    if (host !== "boe.es" && !host.endsWith(".boe.es")) return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
 export function getPublicationUrl(
   enllac: { url: string } | string | undefined
 ): string | null {
   if (!enllac) return null;
-  if (typeof enllac === "string") return enllac;
-  return enllac.url || null;
+  const raw = typeof enllac === "string" ? enllac : enllac.url;
+  return sanitizeHttpUrl(raw);
 }
 
 export function parseAmount(value: string | undefined): number {

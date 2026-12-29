@@ -13,13 +13,27 @@ import { mkdirSync, writeFileSync, statSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import https from "https";
-import http from "http";
+import { isAllowedHttpsUrl, maskNaturalPersonId, sanitizeHttpUrl } from "./sanitize.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, "..");
 
 const CAIB_CSV_URL =
   "https://intranet.caib.es/opendatacataleg/files/dataset/transparencia/TRA__contractes_publics_ca.csv";
+const ALLOWED_HOSTS = ["intranet.caib.es", "caib.es", "*.caib.es"];
+const MAX_REDIRECTS = 5;
+const MAX_BYTES = 100 * 1024 * 1024; // 100 MB safety ceiling
+const IDLE_TIMEOUT_MS = 120_000;
+const TOTAL_TIMEOUT_MS = 180_000;
+
+function redactUrl(raw) {
+  try {
+    const parsed = new URL(raw);
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return "<invalid-url>";
+  }
+}
 
 const OUTPUT_DIR = join(ROOT, "data", "caib");
 const OUTPUT_PATH = join(OUTPUT_DIR, "contracts.json");
@@ -46,28 +60,97 @@ const EXPECTED_COLUMNS = {
   25: "FINANCIACIÓ UE",
 };
 
-/** Download a URL and return the full body as a Buffer */
-function download(url) {
+/** Download an allowlisted HTTPS URL with redirect, timeout and size caps. */
+function download(url, redirectCount = 0, deadlineMs = Date.now() + TOTAL_TIMEOUT_MS) {
+  if (redirectCount > MAX_REDIRECTS) {
+    const err = new Error("Too many redirects");
+    err.noRetry = true;
+    return Promise.reject(err);
+  }
+  if (!isAllowedHttpsUrl(url, ALLOWED_HOSTS)) {
+    const err = new Error(`Blocked disallowed URL: ${redactUrl(url)}`);
+    err.noRetry = true;
+    return Promise.reject(err);
+  }
+  const remainingMs = deadlineMs - Date.now();
+  if (remainingMs <= 0) {
+    return Promise.reject(new Error("Total download timeout exceeded"));
+  }
+
   return new Promise((resolve, reject) => {
-    const protocol = url.startsWith("https") ? https : http;
-    const req = protocol.get(url, { timeout: 120000 }, (res) => {
-      // Handle redirects
-      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        console.log(`Redirecting to: ${res.headers.location}`);
-        return download(res.headers.location).then(resolve, reject);
+    let settled = false;
+    let activeRes = null;
+    const totalTimer = setTimeout(() => {
+      if (activeRes) activeRes.destroy();
+      req.destroy();
+      done(reject, new Error("Total download timeout exceeded"));
+    }, remainingMs);
+
+    const done = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(totalTimer);
+      fn(value);
+    };
+
+    const req = https.get(url, { timeout: Math.min(IDLE_TIMEOUT_MS, remainingMs) }, (res) => {
+      activeRes = res;
+      const status = res.statusCode ?? 0;
+      if (status >= 300 && status < 400 && res.headers.location) {
+        let nextUrl;
+        try {
+          nextUrl = new URL(res.headers.location, url).href;
+        } catch {
+          res.resume();
+          const err = new Error("Invalid redirect location");
+          err.noRetry = true;
+          return done(reject, err);
+        }
+        res.resume();
+        console.log(`Redirecting (${redirectCount + 1}/${MAX_REDIRECTS})...`);
+        return download(nextUrl, redirectCount + 1, deadlineMs).then(
+          (buf) => done(resolve, buf),
+          (err) => done(reject, err)
+        );
       }
-      if (res.statusCode !== 200) {
-        return reject(new Error(`HTTP ${res.statusCode}: ${url}`));
+      if (status !== 200) {
+        res.resume();
+        const err = new Error(`HTTP ${status}: ${redactUrl(url)}`);
+        err.noRetry = status >= 400 && status < 500;
+        return done(reject, err);
       }
+
+      const contentLength = parseInt(res.headers["content-length"] || "", 10);
+      if (Number.isFinite(contentLength) && contentLength > MAX_BYTES) {
+        res.destroy();
+        const err = new Error(`Response content-length exceeded max size of ${MAX_BYTES} bytes`);
+        err.noRetry = true;
+        return done(reject, err);
+      }
+
       const chunks = [];
-      res.on("data", (chunk) => chunks.push(chunk));
-      res.on("end", () => resolve(Buffer.concat(chunks)));
-      res.on("error", reject);
+      let totalBytes = 0;
+      res.on("data", (chunk) => {
+        totalBytes += chunk.length;
+        if (totalBytes > MAX_BYTES) {
+          res.destroy();
+          req.destroy();
+          const err = new Error(`Response exceeded max size of ${MAX_BYTES} bytes`);
+          err.noRetry = true;
+          return done(reject, err);
+        }
+        chunks.push(chunk);
+      });
+      res.on("end", () => {
+        if (settled) return;
+        done(resolve, Buffer.concat(chunks));
+      });
+      res.on("error", (err) => done(reject, err));
     });
-    req.on("error", reject);
+    req.on("error", (err) => done(reject, err));
     req.on("timeout", () => {
       req.destroy();
-      reject(new Error("Request timeout"));
+      done(reject, new Error("Request timeout"));
     });
   });
 }
@@ -78,7 +161,7 @@ async function downloadWithRetry(url, retries = 3) {
     try {
       return await download(url);
     } catch (err) {
-      if (attempt === retries) throw err;
+      if (attempt === retries || err?.noRetry) throw err;
       const wait = attempt * 5000;
       console.log(`Attempt ${attempt} failed: ${err.message}. Retrying in ${wait / 1000}s...`);
       await new Promise((r) => setTimeout(r, wait));
@@ -107,8 +190,6 @@ function extractYear(dateStr) {
 
 /**
  * Split a CSV line by semicolon, respecting quoted fields.
- * The CAIB CSV uses semicolons but field values shouldn't normally contain
- * semicolons; however we handle basic quoting anyway.
  */
 function splitLine(line) {
   const fields = [];
@@ -141,8 +222,9 @@ function assertHeader(headerLine) {
   const header = splitLine(headerLine).map(norm);
   const bad = Object.entries(EXPECTED_COLUMNS).filter(([i, name]) => header[i] !== norm(name));
   if (bad.length > 0) {
+    // Never print actual cell contents: if the header is missing this could log personal data.
     throw new Error(
-      `Unexpected CSV header: ${bad.map(([i, name]) => `#${i} "${name}" -> "${header[i]}"`).join("; ")}`
+      `Unexpected CSV header: ${bad.map(([i, name]) => `#${i} "${name}"`).join("; ")}`
     );
   }
 }
@@ -180,6 +262,8 @@ async function main() {
   const contracts = [];
   let skippedUnadjudicated = 0;
   let skippedParseError = 0;
+  let maskedNaturalPersonIds = 0;
+  let strippedUnsafeUrls = 0;
 
   for (let i = 0; i < dataLines.length; i++) {
     const line = dataLines[i];
@@ -187,49 +271,23 @@ async function main() {
 
     const cols = splitLine(line);
 
-    // Columns (0-indexed):
-    // 0  ÒRGAN CONTRACTACIÓ
-    // 1  DATA DARRER ANUNCI PLATAFORMA
-    // 2  EXPEDIENT
-    // 3  ENLLAÇ
-    // 4  TÍTOL
-    // 5  TIPUS CONTRACTE
-    // 6  PROCEDIMENT CONTRACTACIÓ
-    // 7  PRESSUPOST EXPEDIENT
-    // 8  PRESSUPOST EXPEDIENT SENSE IMPOSTS
-    // 9  MODIFICACIONS IMPORT (ignore)
-    // 10 MODIFICACIONS TERMINI (ignore)
-    // 11 PRÒRROGA D'ALTRE EXPEDIENT (ignore)
-    // 12 LOT
-    // 13 PRESSUPOST LOT (ignore)
-    // 14 PRESSUPOST LOT SENSE IMPOSTS (ignore)
-    // 15 RESULTAT ADJUDICACIÓ
-    // 16 DATA ACORD ADJUDICACIÓ
-    // 17 DATA FORMALITZACIÓ
-    // 18 CIF ADJUDICATARI
-    // 19 NOM ADJUDICATARI
-    // 20 ADJUDICATARI ÉS PIME
-    // 21 IMPORT ADJUDICACIÓ
-    // 22 IMPORT ADJUDICACIÓ SENSE IVA
-    // 23 OFERTES REBUDES
-    // 24 TIPUS TRAMITACIÓ (ignore)
-    // 25 FINANCIACIÓ UE
-    // 26 FONS QUE EL FINANCIA (ignore)
-
     const nom_organ = (cols[0] || "").trim();
     const data_publicacio_anunci = (cols[1] || "").trim();
     const codi_expedient = (cols[2] || "").trim();
-    const enllac_publicacio = (cols[3] || "").trim();
+    const raw_enllac = (cols[3] || "").trim();
+    const enllac_publicacio = sanitizeHttpUrl(raw_enllac);
+    if (raw_enllac && !enllac_publicacio) strippedUnsafeUrls++;
     const denominacio = (cols[4] || "").trim();
     const tipus_contracte = (cols[5] || "").trim();
     const procediment = (cols[6] || "").trim();
-    // col 7 pressupost_licitacio_amb — parsed but not exposed in final schema
     const pressupost_licitacio_sense = parseNum(cols[8]);
     const numero_lot = (cols[12] || "").trim();
     const resultat = (cols[15] || "").trim();
     const data_adjudicacio_contracte = (cols[16] || "").trim();
     const data_formalitzacio_contracte = (cols[17] || "").trim();
-    const identificacio_adjudicatari = (cols[18] || "").trim();
+    const raw_id = (cols[18] || "").trim();
+    const identificacio_adjudicatari = maskNaturalPersonId(raw_id);
+    if (raw_id && identificacio_adjudicatari !== raw_id) maskedNaturalPersonIds++;
     const denominacio_adjudicatari = (cols[19] || "").trim();
     const es_pime_raw = (cols[20] || "").trim();
     const import_adjudicacio_amb_iva = parseNum(cols[21]);
@@ -295,13 +353,11 @@ async function main() {
   }
 
   console.log(`\nParsing results:`);
-  console.log(`  Contracts kept:         ${contracts.length.toLocaleString()}`);
-  console.log(
-    `  Skipped (unadjudicated): ${skippedUnadjudicated.toLocaleString()}`
-  );
-  console.log(
-    `  Skipped (parse error):  ${skippedParseError.toLocaleString()}`
-  );
+  console.log(`  Contracts kept:          ${contracts.length.toLocaleString()}`);
+  console.log(`  Skipped (unadjudicated): ${skippedUnadjudicated.toLocaleString()}`);
+  console.log(`  Skipped (parse error):   ${skippedParseError.toLocaleString()}`);
+  console.log(`  Masked natural-person IDs: ${maskedNaturalPersonIds}`);
+  console.log(`  Stripped unsafe URLs:    ${strippedUnsafeUrls}`);
 
   assertComplete(contracts);
 
@@ -320,6 +376,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error("Ingest failed:", err);
+  console.error("Ingest failed:", err instanceof Error ? err.message : String(err));
   process.exit(1);
 });

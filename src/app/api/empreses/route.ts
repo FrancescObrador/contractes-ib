@@ -5,13 +5,11 @@ import {
   API_ROUTE_S_MAXAGE_SECONDS,
   API_ROUTE_STALE_WHILE_REVALIDATE_SECONDS,
 } from "@/config/constants";
-
-function csvEscape(value: unknown): string {
-  // The leading quote stops spreadsheets from running third-party text as a formula.
-  const str = value == null ? "" : String(value).replace(/^(?:[=+@\t\r]|-(?![\d.]+$))/, "'$&");
-  if (/[",\n]/.test(str)) return `"${str.replace(/"/g, "\"\"")}"`;
-  return str;
-}
+import {
+  csvEscape,
+  parseSafePage,
+  sanitizeSearchParam,
+} from "@/lib/request-utils";
 
 function toCompaniesCsv(
   rows: Awaited<ReturnType<typeof fetchCompanies>>
@@ -38,16 +36,16 @@ function toCompaniesCsv(
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
   const format = searchParams.get("format");
-  const rawSearch = (searchParams.get("search") || "").trim();
-  const rawCpv = (searchParams.get("cpv") || "").trim();
+  const rawSearch = sanitizeSearchParam(searchParams.get("search"));
+  const rawCpv = sanitizeSearchParam(searchParams.get("cpv"), 80);
   const search = rawSearch.length >= 2 ? rawSearch : "";
   const cpvFilters = rawCpv
     .split(",")
     .map((token) => token.trim())
-    .filter((token) => token.length > 0);
+    .filter((token) => token.length > 0)
+    .slice(0, 10);
   const includeTotal = searchParams.get("includeTotal") !== "0";
-  const parsedPage = parseInt(searchParams.get("page") || "1", 10);
-  const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+  const page = parseSafePage(searchParams.get("page"));
   const offset = (page - 1) * DEFAULT_PAGE_SIZE;
 
   if (format === "csv") {

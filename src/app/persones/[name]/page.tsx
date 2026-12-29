@@ -1,8 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { cache } from "react";
 import { getPersonAwardeeTargets, loadPersonProfile } from "@/lib/borme";
 import { fetchContractsByAwardeesSummary } from "@/lib/api";
+import { isPersonPagesEnabled } from "@/config/constants";
+import {
+  MAX_NIFS,
+  MAX_NIF_WINDOWS,
+  firstParam,
+  safeDecodeURIComponent,
+  sanitizeSearchParam,
+} from "@/lib/request-utils";
 import { formatCompactNumber, formatDate, formatNumber } from "@/lib/utils";
 import { formatPersonDisplayName } from "@/lib/person-utils";
 import { safeJsonLd } from "@/lib/seo/jsonld";
@@ -22,11 +31,11 @@ export const revalidate = 21600;
 interface Props {
   params: Promise<{ name: string }>;
   searchParams: Promise<{
-    date_from?: string;
-    date_to?: string;
-    nifs?: string;
-    nif_windows?: string;
-    nom_organ?: string;
+    date_from?: string | string[];
+    date_to?: string | string[];
+    nifs?: string | string[];
+    nif_windows?: string | string[];
+    nom_organ?: string | string[];
   }>;
 }
 
@@ -36,22 +45,30 @@ const getContractsSummary = cache(async (nifs: string[]) =>
 );
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  if (!isPersonPagesEnabled()) {
+    return { title: "No trobat", robots: { index: false, follow: false } };
+  }
+
   const { name } = await params;
-  const decodedName = decodeURIComponent(name);
+  const decodedName = safeDecodeURIComponent(name);
+  if (!decodedName) {
+    return { title: "No trobat", robots: { index: false, follow: false } };
+  }
   const profile = await getPersonProfile(decodedName);
+  if (!profile) {
+    return { title: "No trobat", robots: { index: false, follow: false } };
+  }
 
-  const displayName = formatPersonDisplayName(profile?.person_name || decodedName);
-  const bormeName = profile?.person_name || decodedName;
+  const displayName = formatPersonDisplayName(profile.person_name);
+  const bormeName = profile.person_name;
 
-  const targets = profile ? getPersonAwardeeTargets(profile) : { nifs: [], companyNames: [] };
+  const targets = getPersonAwardeeTargets(profile);
   const contractsSummary =
     targets.nifs.length > 0
       ? await getContractsSummary(targets.nifs)
       : { total: 0, totalAmount: 0 };
 
-  const description = profile
-    ? `${displayName}: ${formatNumber(profile.num_companies)} empreses vinculades, ${formatNumber(contractsSummary.total)} contractes públics (${formatCompactNumber(contractsSummary.totalAmount)}). Informació societària del BORME i contractes públics a les Illes Balears.`
-    : `Informació societària de ${displayName} segons BORME.`;
+  const description = `${displayName}: ${formatNumber(profile.num_companies)} empreses vinculades, ${formatNumber(contractsSummary.total)} contractes públics (${formatCompactNumber(contractsSummary.totalAmount)}). Informació societària del BORME i contractes públics a les Illes Balears.`;
 
   const entityPath = `/persones/${encodeURIComponent(bormeName)}`;
   return buildEntityMetadata({
@@ -74,48 +91,50 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function PersonDetailPage({ params, searchParams }: Props) {
+  if (!isPersonPagesEnabled()) notFound();
+
   const { name } = await params;
   const query = await searchParams;
-  const decodedName = decodeURIComponent(name);
+  const decodedName = safeDecodeURIComponent(name);
+  if (!decodedName) notFound();
   const profile = await getPersonProfile(decodedName);
 
-  if (!profile) {
-    return (
-      <div className="max-w-7xl mx-auto px-4 py-8">
-        <p className="text-gray-500">No s&apos;ha trobat la persona.</p>
-        <Link href="/" className="text-blue-600 hover:underline mt-4 inline-block">
-          Tornar a inici
-        </Link>
-      </div>
-    );
-  }
+  if (!profile) notFound();
 
   const displayName = formatPersonDisplayName(profile.person_name);
   const personNameForHref = profile.person_name;
   const targets = getPersonAwardeeTargets(profile);
+  const allowedNifs = new Set(targets.nifs.map((n) => n.trim().toUpperCase()));
   const contractsSummary =
     targets.nifs.length > 0
       ? await getContractsSummary(targets.nifs)
       : { total: 0, totalAmount: 0 };
   const activeCompanies = profile.companies.filter((c) => c.active_spans > 0).length;
 
-  const safeDateFrom = /^\d{4}-\d{2}-\d{2}$/.test(query?.date_from || "")
-    ? query.date_from || ""
-    : "";
-  const safeDateTo = /^\d{4}-\d{2}-\d{2}$/.test(query?.date_to || "")
-    ? query.date_to || ""
-    : "";
-  const safeNomOrgan = (query?.nom_organ || "").trim().slice(0, 160);
-  const scopedNifs = (query?.nifs || "")
-    .split(",")
-    .map((nif) => nif.trim().toUpperCase())
-    .filter((nif) => /^[A-Z0-9]{8,12}$/.test(nif));
-  const effectiveNifs = scopedNifs.length > 0 ? Array.from(new Set(scopedNifs)) : targets.nifs;
-  const rawNifWindows = (query?.nif_windows || "").trim();
+  const rawDateFrom = firstParam(query?.date_from).trim();
+  const rawDateTo = firstParam(query?.date_to).trim();
+  const safeDateFrom = /^\d{4}-\d{2}-\d{2}$/.test(rawDateFrom) ? rawDateFrom : "";
+  const safeDateTo = /^\d{4}-\d{2}-\d{2}$/.test(rawDateTo) ? rawDateTo : "";
+  const safeNomOrgan = sanitizeSearchParam(query?.nom_organ, 160);
+  // Strictly intersect caller-supplied NIFs with the person's verified BORME targets.
+  const rawNifsParam = firstParam(query?.nifs).trim();
+  const hasScopedNifsParam = Boolean(rawNifsParam);
+  const scopedNifs = Array.from(
+    new Set(
+      rawNifsParam
+        .slice(0, 2048)
+        .split(",")
+        .map((nif) => nif.trim().toUpperCase())
+        .filter((nif) => /^[A-Z0-9]{8,12}$/.test(nif) && allowedNifs.has(nif))
+    )
+  ).slice(0, MAX_NIFS);
+  const rawNifWindows = firstParam(query?.nif_windows).trim();
   const requestedNifWindows = rawNifWindows
+    .slice(0, 4096)
     .split(";")
     .map((chunk) => chunk.trim())
     .filter(Boolean)
+    .slice(0, MAX_NIF_WINDOWS)
     .map((chunk) => {
       const [nifRaw, fromRaw, toRaw] = chunk.split(",");
       const nif = (nifRaw || "").trim().toUpperCase();
@@ -127,8 +146,14 @@ export default async function PersonDetailPage({ params, searchParams }: Props) 
         dateTo: /^\d{4}-\d{2}-\d{2}$/.test(to) ? to : undefined,
       };
     })
-    .filter((item) => /^[A-Z0-9]{8,12}$/.test(item.nif));
+    .filter((item) => /^[A-Z0-9]{8,12}$/.test(item.nif) && allowedNifs.has(item.nif));
 
+  const hasRejectedWindowsOnly = Boolean(rawNifWindows) && requestedNifWindows.length === 0;
+  const effectiveNifs = hasRejectedWindowsOnly
+    ? []
+    : hasScopedNifsParam
+      ? scopedNifs
+      : Array.from(allowedNifs).slice(0, MAX_NIFS);
   const effectiveNifWindows =
     requestedNifWindows.length > 0 ? requestedNifWindows : undefined;
   const explorerScopeKey = [
@@ -136,11 +161,15 @@ export default async function PersonDetailPage({ params, searchParams }: Props) 
     safeNomOrgan,
     safeDateFrom,
     safeDateTo,
-    rawNifWindows,
+    effectiveNifWindows ? effectiveNifWindows.map((w) => `${w.nif},${w.dateFrom || ""},${w.dateTo || ""}`).join(";") : "",
     effectiveNifs.join(","),
   ].join("|");
+  const isScoped =
+    hasScopedNifsParam ||
+    hasRejectedWindowsOnly ||
+    Boolean(safeDateFrom || safeDateTo || safeNomOrgan || effectiveNifWindows);
   const scopedContractsSummary =
-    effectiveNifs.length > 0 && (safeDateFrom || safeDateTo || safeNomOrgan || effectiveNifWindows)
+    effectiveNifs.length > 0 && isScoped
       ? await fetchContractsByAwardeesSummary({
           nifs: effectiveNifs,
           nom_organ: safeNomOrgan || undefined,
@@ -148,7 +177,10 @@ export default async function PersonDetailPage({ params, searchParams }: Props) 
           dateTo: safeDateTo || undefined,
           nifDateWindows: effectiveNifWindows,
         })
-      : contractsSummary;
+      : { total: 0, totalAmount: 0 };
+  const displayedSummary = isScoped
+    ? scopedContractsSummary
+    : contractsSummary;
 
   const personPath = `/persones/${encodeURIComponent(profile.person_name)}`;
   const personDescription = `${displayName}: vinculacions societàries i contractes públics a les Illes Balears.`;
@@ -262,13 +294,17 @@ export default async function PersonDetailPage({ params, searchParams }: Props) 
           personName={profile.person_name}
           personNifs={effectiveNifs}
           initialContracts={[]}
-          initialTotalContracts={scopedContractsSummary.total}
-          initialTotalAmount={scopedContractsSummary.totalAmount}
+          initialTotalContracts={displayedSummary.total}
+          initialTotalAmount={displayedSummary.totalAmount}
           hasNifTargets={effectiveNifs.length > 0}
           initialOrganFilter={safeNomOrgan}
           initialDateFrom={safeDateFrom}
           initialDateTo={safeDateTo}
-          initialNifWindows={rawNifWindows}
+          initialNifWindows={
+            effectiveNifWindows
+              ? effectiveNifWindows.map((w) => `${w.nif},${w.dateFrom || ""},${w.dateTo || ""}`).join(";")
+              : ""
+          }
         />
       </section>
     </div>

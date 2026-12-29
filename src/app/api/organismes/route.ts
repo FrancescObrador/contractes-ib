@@ -5,13 +5,12 @@ import {
   API_ROUTE_S_MAXAGE_SECONDS,
   API_ROUTE_STALE_WHILE_REVALIDATE_SECONDS,
 } from "@/config/constants";
-
-function csvEscape(value: unknown): string {
-  // The leading quote stops spreadsheets from running third-party text as a formula.
-  const str = value == null ? "" : String(value).replace(/^(?:[=+@\t\r]|-(?![\d.]+$))/, "'$&");
-  if (/[",\n]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
-  return str;
-}
+import {
+  csvEscape,
+  parseSafeLimit,
+  parseSafePage,
+  sanitizeSearchParam,
+} from "@/lib/request-utils";
 
 function toOrgansCsv(rows: Awaited<ReturnType<typeof fetchOrgans>>): string {
   const header = ["nom_organ", "total", "num_contracts"];
@@ -22,16 +21,12 @@ function toOrgansCsv(rows: Awaited<ReturnType<typeof fetchOrgans>>): string {
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
   const format = searchParams.get("format");
-  const rawSearch = (searchParams.get("search") || "").trim();
+  const rawSearch = sanitizeSearchParam(searchParams.get("search"));
   const search = rawSearch.length >= 2 ? rawSearch : "";
   const includeTotal = searchParams.get("includeTotal") !== "0";
   const includeCurrentYear = searchParams.get("includeCurrentYear") !== "0";
-  const parsedLimit = parseInt(searchParams.get("limit") || "", 10);
-  const limit = Number.isFinite(parsedLimit) && parsedLimit > 0
-    ? Math.min(parsedLimit, 100)
-    : DEFAULT_PAGE_SIZE;
-  const parsedPage = parseInt(searchParams.get("page") || "1", 10);
-  const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+  const limit = parseSafeLimit(searchParams.get("limit"), DEFAULT_PAGE_SIZE, 100);
+  const page = parseSafePage(searchParams.get("page"));
   const offset = (page - 1) * limit;
 
   if (format === "csv") {

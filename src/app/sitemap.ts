@@ -43,8 +43,10 @@ export default async function sitemap({
 }: {
   id: Promise<string>;
 }): Promise<MetadataRoute.Sitemap> {
-  const sitemapId = Number(await id);
-  if (!Number.isFinite(sitemapId) || sitemapId < 0) return [];
+  const rawId = await id;
+  if (!/^\d+$/.test(rawId)) return [];
+  const sitemapId = Number(rawId);
+  if (!Number.isSafeInteger(sitemapId) || sitemapId < 0) return [];
   const now = new Date();
 
   if (sitemapId === 0) {
@@ -56,12 +58,18 @@ export default async function sitemap({
     }));
   }
 
-  const totalCompanies = (await fetchCompanyIdsPage(0, Infinity)).length;
+  const [totalCompanies, totalOrgans] = await Promise.all([
+    fetchCompanyIdsPage(0, Infinity).then((ids) => ids.length),
+    fetchOrgansCount(),
+  ]);
   const companySitemapCount = getChunkCount(totalCompanies);
+  const organSitemapCount = getChunkCount(totalOrgans);
 
   // Pages about people are noindex, so they are not listed.
   const companyStart = 1;
   const organStart = companyStart + companySitemapCount;
+  const totalSitemaps = organStart + organSitemapCount;
+  if (sitemapId >= totalSitemaps) return [];
 
   if (sitemapId >= companyStart && sitemapId < organStart) {
     const offset = (sitemapId - companyStart) * URLS_PER_SITEMAP;

@@ -27,6 +27,7 @@ export interface BormePersonSearchResult {
 export interface BormePersonSearchPage {
   data: BormePersonSearchResult[];
   total: number;
+  unavailable?: boolean;
 }
 
 export interface BormePersonRoleSpan {
@@ -68,6 +69,9 @@ const TURSO_BLOCKED_BACKOFF_MS = 120_000;
 const SEARCH_CACHE_TTL_MS = 180_000;
 const PROFILE_CACHE_TTL_MS = 300_000;
 const MAX_CACHE_ITEMS = 500;
+const MAX_QUERY_LENGTH = 100;
+const MAX_SEARCH_LIMIT = 50;
+const MAX_SEARCH_OFFSET = 5000;
 let warnedMissingConfig = false;
 let warnedReadsBlocked = false;
 let readsBlockedUntil = 0;
@@ -91,9 +95,25 @@ function getDb() {
   return db;
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error ?? "");
+}
+
 function isBlockedReadError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error ?? "");
+  const message = errorMessage(error);
   return message.includes("SQL read operations are forbidden") || message.includes("BLOCKED");
+}
+
+function isMissingColumnError(error: unknown): boolean {
+  return /no such column/i.test(errorMessage(error));
+}
+
+function isFtsUnavailableError(error: unknown): boolean {
+  return /fts5|no such table|unable to use function MATCH/i.test(errorMessage(error));
+}
+
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
 }
 
 function canReadTurso(): boolean {
@@ -125,7 +145,7 @@ function setCachedValue<T>(cache: Map<string, { expiresAt: number; value: T }>, 
   cache.set(key, { expiresAt: Date.now() + ttlMs, value });
   if (cache.size <= MAX_CACHE_ITEMS) return;
   const oldestKey = cache.keys().next().value as string | undefined;
-  if (oldestKey) cache.delete(oldestKey);
+  if (oldestKey !== undefined) cache.delete(oldestKey);
 }
 
 /** Load admin history for a NIF from Turso. */
@@ -134,7 +154,8 @@ export async function loadAdminHistory(nif: string): Promise<BormeAdminData | nu
     const client = getDb();
     if (!client) return null;
     if (!canReadTurso()) return null;
-    const normalizedNif = nif.trim().toUpperCase();
+    const normalizedNif = nif.trim().toUpperCase().slice(0, 32);
+    if (!normalizedNif) return null;
     let result;
     try {
       result = await client.execute({
@@ -158,7 +179,8 @@ export async function loadAdminHistory(nif: string): Promise<BormeAdminData | nu
               ORDER BY s.date_start DESC`,
         args: [normalizedNif],
       });
-    } catch {
+    } catch (innerError) {
+      if (!isMissingColumnError(innerError)) throw innerError;
       // Backward compatibility for pre-migration Turso schema without role_title columns.
       result = await client.execute({
         sql: `SELECT c.nif, c.matched_name,
@@ -202,7 +224,7 @@ export async function loadAdminHistory(nif: string): Promise<BormeAdminData | nu
   } catch (error) {
     markBlockedRead(error);
     if (isBlockedReadError(error)) return null;
-    console.error("Failed to load BORME admin history from Turso:", error);
+    console.error("Failed to load BORME admin history from Turso:", errorMessage(error));
     return null;
   }
 }
@@ -232,47 +254,49 @@ function normalizePersonText(value: string): string {
 }
 
 function buildPersonSearchWhere(query: string): { sql: string; args: string[]; orderedPattern: string } | null {
-  const raw = query.trim();
+  const raw = query.trim().slice(0, MAX_QUERY_LENGTH);
   if (raw.length < 2) return null;
 
   const normalized = normalizePersonText(raw);
   const tokens = tokenizePersonQuery(raw);
+  const orderedPattern = `%${escapeLike(raw)}%`;
 
   const orClauses: string[] = [];
   const args: string[] = [];
 
   // Preserve surname-first exact substring matches.
-  orClauses.push("upper(person_name) LIKE upper(?)");
-  args.push(`%${raw}%`);
+  orClauses.push("upper(person_name) LIKE upper(?) ESCAPE '\\'");
+  args.push(orderedPattern);
 
   if (normalized && normalized !== raw.toUpperCase()) {
-    orClauses.push("person_name_norm LIKE ?");
-    args.push(`%${normalized}%`);
+    orClauses.push("person_name_norm LIKE ? ESCAPE '\\'");
+    args.push(`%${escapeLike(normalized)}%`);
   }
 
   // Order-agnostic matching: all tokens must appear, no matter the order.
   if (tokens.length > 0) {
-    const andTokens = tokens.map(() => "person_name_norm LIKE ?").join(" AND ");
+    const andTokens = tokens.map(() => "person_name_norm LIKE ? ESCAPE '\\'").join(" AND ");
     orClauses.push(`(${andTokens})`);
-    for (const token of tokens) args.push(`%${token}%`);
+    for (const token of tokens) args.push(`%${escapeLike(token)}%`);
   }
 
   return {
     sql: `(${orClauses.join(" OR ")})`,
     args,
-    orderedPattern: `%${raw}%`,
+    orderedPattern,
   };
 }
 
 function buildPersonSearchFts(query: string): { match: string; orderedPattern: string } | null {
-  const raw = query.trim();
+  const raw = query.trim().slice(0, MAX_QUERY_LENGTH);
   if (raw.length < 2) return null;
   const tokens = tokenizePersonQuery(raw);
   if (tokens.length === 0) return null;
-  const match = tokens.map((token) => `${token}*`).join(" AND ");
+  // Quote every token so FTS5 operators (AND, OR, NOT, NEAR) are treated as literals.
+  const match = tokens.map((token) => `"${token}"*`).join(" AND ");
   return {
     match,
-    orderedPattern: `%${raw}%`,
+    orderedPattern: `%${escapeLike(raw)}%`,
   };
 }
 
@@ -283,12 +307,19 @@ export async function searchPersonsWithTotal(
 ): Promise<BormePersonSearchPage> {
   try {
     const client = getDb();
-    if (!client) return { data: [], total: 0 };
-    if (!canReadTurso()) return { data: [], total: 0 };
-    const fts = buildPersonSearchFts(query);
+    if (!client) return { data: [], total: 0, unavailable: true };
+    if (!canReadTurso()) return { data: [], total: 0, unavailable: true };
+    const safeQuery = query.trim().slice(0, MAX_QUERY_LENGTH);
+    const safeOffset = Number.isFinite(offset)
+      ? Math.max(0, Math.min(Math.floor(offset), MAX_SEARCH_OFFSET))
+      : 0;
+    const safeLimit = Number.isFinite(limit)
+      ? Math.max(1, Math.min(Math.floor(limit), MAX_SEARCH_LIMIT))
+      : 8;
+    const fts = buildPersonSearchFts(safeQuery);
     if (!fts) return { data: [], total: 0 };
 
-    const cacheKey = `${normalizePersonText(query)}|${offset}|${limit}`;
+    const cacheKey = `${normalizePersonText(safeQuery)}|${safeOffset}|${safeLimit}`;
     const cached = getCachedValue(personSearchCache, cacheKey);
     if (cached) return cached;
 
@@ -301,7 +332,7 @@ export async function searchPersonsWithTotal(
                        p.num_companies_with_nif,
                        p.active_spans,
                        p.total_spans,
-                       CASE WHEN upper(p.person_name) LIKE upper(?) THEN 1 ELSE 0 END AS ordered_match
+                       CASE WHEN upper(p.person_name) LIKE upper(?) ESCAPE '\\' THEN 1 ELSE 0 END AS ordered_match
                 FROM person_summary p
                 JOIN person_summary_fts f ON f.rowid = p.rowid
                 WHERE person_summary_fts MATCH ?
@@ -316,10 +347,11 @@ export async function searchPersonsWithTotal(
               FROM matched
               ORDER BY ordered_match DESC, num_companies_with_nif DESC, num_companies DESC, active_spans DESC, total_spans DESC
               LIMIT ? OFFSET ?`,
-        args: [fts.orderedPattern, fts.match, limit, offset],
+        args: [fts.orderedPattern, fts.match, safeLimit, safeOffset],
       });
     } catch (error) {
-      const searchWhere = buildPersonSearchWhere(query);
+      if (!isFtsUnavailableError(error)) throw error;
+      const searchWhere = buildPersonSearchWhere(safeQuery);
       if (!searchWhere) return { data: [], total: 0 };
       result = await client.execute({
         sql: `SELECT person_name,
@@ -328,14 +360,14 @@ export async function searchPersonsWithTotal(
                      active_spans,
                      total_spans,
                      count(*) OVER() AS total_matches,
-                     CASE WHEN upper(person_name) LIKE upper(?) THEN 1 ELSE 0 END AS ordered_match
-              FROM person_summary
+                     CASE WHEN upper(p_name) LIKE upper(?) ESCAPE '\\' THEN 1 ELSE 0 END AS ordered_match
+              FROM (SELECT *, person_name AS p_name FROM person_summary)
               WHERE ${searchWhere.sql}
               ORDER BY ordered_match DESC, num_companies_with_nif DESC, num_companies DESC, active_spans DESC, total_spans DESC
               LIMIT ? OFFSET ?`,
-        args: [searchWhere.orderedPattern, ...searchWhere.args, limit, offset],
+        args: [searchWhere.orderedPattern, ...searchWhere.args, safeLimit, safeOffset],
       });
-      console.warn("Falling back to LIKE person search:", error);
+      console.warn("Falling back to LIKE person search:", errorMessage(error));
     }
 
     const data = result.rows.map((r) => ({
@@ -351,9 +383,9 @@ export async function searchPersonsWithTotal(
     return page;
   } catch (error) {
     markBlockedRead(error);
-    if (isBlockedReadError(error)) return { data: [], total: 0 };
-    console.error("Failed to search persons from Turso:", error);
-    return { data: [], total: 0 };
+    if (isBlockedReadError(error)) return { data: [], total: 0, unavailable: true };
+    console.error("Failed to search persons from Turso:", errorMessage(error));
+    return { data: [], total: 0, unavailable: true };
   }
 }
 
@@ -375,7 +407,7 @@ async function resolveCanonicalPersonName(personName: string): Promise<string | 
   const client = getDb();
   if (!client) return null;
   if (!canReadTurso()) return null;
-  const trimmed = personName.trim();
+  const trimmed = personName.trim().slice(0, MAX_QUERY_LENGTH);
   if (!trimmed) return null;
 
   // Fast exact lookup first (hits person_summary PK).
@@ -390,6 +422,7 @@ async function resolveCanonicalPersonName(personName: string): Promise<string | 
 
   // Fallback for manual URL edits with case/accents differences.
   const normalized = normalizePersonText(trimmed);
+  if (!normalized) return null;
   const result = await client.execute({
     sql: `SELECT person_name
           FROM person_summary
@@ -408,10 +441,13 @@ export async function loadPersonProfile(personName: string): Promise<BormePerson
     const client = getDb();
     if (!client) return null;
     if (!canReadTurso()) return null;
-    const normalizedLookup = normalizePersonText(personName);
+    const safeName = personName.trim().slice(0, MAX_QUERY_LENGTH);
+    if (!safeName) return null;
+    const normalizedLookup = normalizePersonText(safeName);
+    if (!normalizedLookup) return null;
     const cachedProfile = getCachedValue(personProfileCache, normalizedLookup);
     if (cachedProfile) return cachedProfile;
-    const canonicalName = await resolveCanonicalPersonName(personName);
+    const canonicalName = await resolveCanonicalPersonName(safeName);
     if (!canonicalName) return null;
 
     const result = await client.execute({
@@ -497,7 +533,7 @@ export async function loadPersonProfile(personName: string): Promise<BormePerson
   } catch (error) {
     markBlockedRead(error);
     if (isBlockedReadError(error)) return null;
-    console.error("Failed to load person profile from Turso:", error);
+    console.error("Failed to load person profile from Turso:", errorMessage(error));
     return null;
   }
 }
@@ -518,7 +554,7 @@ export async function countAllPersonNames(): Promise<number> {
   } catch (error) {
     markBlockedRead(error);
     if (isBlockedReadError(error)) return 0;
-    console.error("Failed to count person names from Turso:", error);
+    console.error("Failed to count person names from Turso:", errorMessage(error));
     return 0;
   }
 }
@@ -530,8 +566,8 @@ export async function listPersonNamesPage(offset = 0, limit = 1000): Promise<str
     if (!client) return [];
     if (!canReadTurso()) return [];
 
-    const safeOffset = Math.max(0, Math.floor(offset));
-    const safeLimit = Math.max(1, Math.floor(limit));
+    const safeOffset = Number.isFinite(offset) ? Math.max(0, Math.floor(offset)) : 0;
+    const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(Math.floor(limit), 50000)) : 1000;
     const result = await client.execute({
       sql: `SELECT person_name
             FROM person_summary
@@ -544,7 +580,7 @@ export async function listPersonNamesPage(offset = 0, limit = 1000): Promise<str
   } catch (error) {
     markBlockedRead(error);
     if (isBlockedReadError(error)) return [];
-    console.error("Failed to list person names from Turso:", error);
+    console.error("Failed to list person names from Turso:", errorMessage(error));
     return [];
   }
 }

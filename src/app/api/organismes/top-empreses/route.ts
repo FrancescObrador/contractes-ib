@@ -4,17 +4,18 @@ import {
   API_ROUTE_S_MAXAGE_SECONDS,
   API_ROUTE_STALE_WHILE_REVALIDATE_SECONDS,
 } from "@/config/constants";
+import { parseSafeLimit, sanitizeSearchParam } from "@/lib/request-utils";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
-  const organ = searchParams.get("organ") || "";
-  const limit = parseInt(searchParams.get("limit") || "10", 10);
+  const organ = sanitizeSearchParam(searchParams.get("organ"), 160);
+  const limit = parseSafeLimit(searchParams.get("limit"), 10, 50);
 
-  if (!organ.trim()) {
+  if (!organ) {
     return NextResponse.json({ data: [] }, { status: 400 });
   }
 
-  const data = await fetchOrganTopCompanies(organ, Number.isFinite(limit) ? Math.max(1, Math.min(limit, 50)) : 10);
+  const data = await fetchOrganTopCompanies(organ, limit);
 
   return NextResponse.json(
     { data },

@@ -4,13 +4,12 @@ import {
   API_ROUTE_S_MAXAGE_SECONDS,
   API_ROUTE_STALE_WHILE_REVALIDATE_SECONDS,
 } from "@/config/constants";
-
-function csvEscape(value: unknown): string {
-  // The leading quote stops spreadsheets from running third-party text as a formula.
-  const str = value == null ? "" : String(value).replace(/^(?:[=+@\t\r]|-(?![\d.]+$))/, "'$&");
-  if (/[",\n]/.test(str)) return `"${str.replace(/"/g, "\"\"")}"`;
-  return str;
-}
+import {
+  csvEscape,
+  parseSafePage,
+  pickFromRecord,
+  sanitizeSearchParam,
+} from "@/lib/request-utils";
 
 function toContractsCsv(
   rows: Awaited<ReturnType<typeof fetchContracts>>
@@ -66,20 +65,19 @@ export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
   const format = searchParams.get("format");
   const sortKey = searchParams.get("sort") || undefined;
-  const sortOpts = sortKey ? SORT_MAP[sortKey] : undefined;
-  const parsedPage = parseInt(searchParams.get("page") || "1", 10);
-  const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+  const sortOpts = pickFromRecord(SORT_MAP, sortKey);
+  const page = parseSafePage(searchParams.get("page"));
 
   const filters = {
-    year: searchParams.get("year") || undefined,
-    tipus_contracte: searchParams.get("tipus_contracte") || undefined,
-    procediment: searchParams.get("procediment") || undefined,
-    amountMin: searchParams.get("amountMin") || undefined,
-    amountMax: searchParams.get("amountMax") || undefined,
-    nom_organ: searchParams.get("nom_organ") || undefined,
-    search: searchParams.get("search") || undefined,
-    nif: searchParams.get("nif") || undefined,
-    awardee_name: searchParams.get("awardee_name") || undefined,
+    year: sanitizeSearchParam(searchParams.get("year"), 4) || undefined,
+    tipus_contracte: sanitizeSearchParam(searchParams.get("tipus_contracte"), 80) || undefined,
+    procediment: sanitizeSearchParam(searchParams.get("procediment"), 80) || undefined,
+    amountMin: sanitizeSearchParam(searchParams.get("amountMin"), 20) || undefined,
+    amountMax: sanitizeSearchParam(searchParams.get("amountMax"), 20) || undefined,
+    nom_organ: sanitizeSearchParam(searchParams.get("nom_organ"), 160) || undefined,
+    search: sanitizeSearchParam(searchParams.get("search")) || undefined,
+    nif: sanitizeSearchParam(searchParams.get("nif"), 80) || undefined,
+    awardee_name: sanitizeSearchParam(searchParams.get("awardee_name"), 160) || undefined,
     page,
     ...(sortOpts && { orderBy: sortOpts.orderBy, orderDir: sortOpts.orderDir }),
   };

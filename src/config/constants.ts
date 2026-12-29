@@ -51,3 +51,8 @@ export const UPSTREAM_URL = "https://github.com/gerardgimenezadsuar/contractes-c
 export const MAINTAINER_NAME = "FrancescObrador";
 export const MAINTAINER_URL = "https://github.com/FrancescObrador";
 export const DATA_LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/";
+
+/** BORME person pages and cross-entity lookups are disabled by default until legal review. */
+export function isPersonPagesEnabled(): boolean {
+  return process.env.ENABLE_BORME_PERSON_PAGES === "true";
+}

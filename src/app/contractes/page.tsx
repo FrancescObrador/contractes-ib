@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import ContractExplorer from "./ContractExplorer";
 import SharePageButton from "@/components/ui/SharePageButton";
 import { fetchContracts, fetchContractsCount } from "@/lib/api";
+import { parseSafePage, sanitizeSearchParam } from "@/lib/request-utils";
 
 export const metadata: Metadata = {
   title: "Explorador de contractes",
@@ -11,29 +12,29 @@ export const metadata: Metadata = {
 
 interface Props {
   searchParams: Promise<{
-    year?: string;
-    tipus_contracte?: string;
-    procediment?: string;
-    amountMin?: string;
-    amountMax?: string;
-    nom_organ?: string;
-    search?: string;
-    page?: string;
+    year?: string | string[];
+    tipus_contracte?: string | string[];
+    procediment?: string | string[];
+    amountMin?: string | string[];
+    amountMax?: string | string[];
+    nom_organ?: string | string[];
+    search?: string | string[];
+    page?: string | string[];
   }>;
 }
 
 export default async function ContractesPage({ searchParams }: Props) {
   const params = await searchParams;
   const initialFilters = {
-    year: params.year || "",
-    tipus_contracte: params.tipus_contracte || "",
-    procediment: params.procediment || "",
-    amountMin: params.amountMin || "",
-    amountMax: params.amountMax || "",
-    nom_organ: params.nom_organ || "",
-    search: params.search || "",
+    year: sanitizeSearchParam(params.year, 4),
+    tipus_contracte: sanitizeSearchParam(params.tipus_contracte, 80),
+    procediment: sanitizeSearchParam(params.procediment, 80),
+    amountMin: sanitizeSearchParam(params.amountMin, 20),
+    amountMax: sanitizeSearchParam(params.amountMax, 20),
+    nom_organ: sanitizeSearchParam(params.nom_organ, 160),
+    search: sanitizeSearchParam(params.search),
   };
-  const initialPage = Math.max(1, parseInt(params.page || "1", 10) || 1);
+  const initialPage = parseSafePage(params.page);
   const queryFilters = {
     year: initialFilters.year || undefined,
     tipus_contracte: initialFilters.tipus_contracte || undefined,

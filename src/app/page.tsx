@@ -24,7 +24,7 @@ import {
 } from "@/components/charts/LazyCharts";
 import CompanySearch from "@/components/ui/CompanySearch";
 import { safeJsonLd } from "@/lib/seo/jsonld";
-import { SITE_NAME, SITE_URL } from "@/config/constants";
+import { SITE_NAME, SITE_URL, isPersonPagesEnabled } from "@/config/constants";
 import { buildCompanyHref } from "@/lib/company-identity";
 
 export const metadata: Metadata = {
@@ -155,7 +155,15 @@ export default async function HomePage() {
             </h1>
           </div>
           <p className="mb-5 text-center text-sm text-gray-600 sm:text-base max-w-2xl mx-auto">
-            Observatori independent per consultar qui rep contractes públics a les Illes Balears. Cerca per <span className="font-medium text-gray-900">empresa</span>, <span className="font-medium text-gray-900">organisme</span> o <span className="font-medium text-gray-900">persona vinculada</span>.
+            {isPersonPagesEnabled() ? (
+              <>
+                Observatori independent per consultar qui rep contractes públics a les Illes Balears. Cerca per <span className="font-medium text-gray-900">empresa</span>, <span className="font-medium text-gray-900">organisme</span> o <span className="font-medium text-gray-900">persona vinculada</span>.
+              </>
+            ) : (
+              <>
+                Observatori independent per consultar qui rep contractes públics a les Illes Balears. Cerca per <span className="font-medium text-gray-900">empresa</span> o <span className="font-medium text-gray-900">organisme</span>.
+              </>
+            )}
           </p>
           <div className="mb-3 flex justify-center">
             <CompanySearch />

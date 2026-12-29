@@ -1,5 +1,5 @@
 {
-  "name": "contractes-cat",
+  "name": "contractes-ib",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -26,7 +26,6 @@
     "@types/node": "^20.19.43",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "better-sqlite3": "^12.11.1",
     "eslint": "^9.39.5",
     "eslint-config-next": "16.5.3",
     "react-doctor": "^0.0.18",

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { cache } from "react";
 import CompetitionCard from "@/components/ui/CompetitionCard";
 import {
@@ -28,6 +29,8 @@ import SharePageButton from "@/components/ui/SharePageButton";
 import CompanyCounterpartyTable from "@/components/company/CompanyCounterpartyTable";
 import BormeSummaryCard from "@/components/company/BormeSummaryCard";
 import { loadAdminHistory } from "@/lib/borme";
+import { isPersonPagesEnabled } from "@/config/constants";
+import { safeDecodeURIComponent } from "@/lib/request-utils";
 import { buildCompanyHref, isLegalEntityId, isMaskedCompanyId } from "@/lib/company-identity";
 
 export const revalidate = 21600;
@@ -44,25 +47,31 @@ const getCompanyDetail = cache(async (id: string, companyName?: string) =>
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { id } = await params;
   const name = [(await searchParams).name].flat()[0];
-  const decodedId = decodeURIComponent(id);
+  const decodedId = safeDecodeURIComponent(id);
+  if (!decodedId) {
+    return { title: "No trobat", robots: { index: false, follow: false } };
+  }
   const { company } = await getCompanyDetail(decodedId, name);
-  const companyName = company?.denominacio_adjudicatari || decodedId;
-  const canonicalCompanyId = company?.identificacio_adjudicatari || decodedId;
-  const totalAmount = parseFloat(company?.total || "0");
   const totalContracts = parseInt(company?.num_contracts || "0", 10);
-  const description = company
-    ? `${formatCompactNumber(totalAmount)} adjudicats en ${formatNumber(
-        totalContracts
-      )} contractes públics a ${companyName}.`
-    : `Detall dels contractes públics adjudicats a ${companyName}.`;
+  if (!company || totalContracts <= 0) {
+    return { title: "Empresa no trobada", robots: { index: false, follow: false } };
+  }
+  const companyName = company.denominacio_adjudicatari || decodedId;
+  const canonicalCompanyId = company.identificacio_adjudicatari || decodedId;
+  const totalAmount = parseFloat(company.total || "0");
+  const description = `${formatCompactNumber(totalAmount)} adjudicats en ${formatNumber(
+    totalContracts
+  )} contractes públics a ${companyName}.`;
 
   const entityPath = `/empreses/${encodeURIComponent(canonicalCompanyId)}`;
   return buildEntityMetadata({
     title: companyName,
     description,
     path: buildCompanyHref(canonicalCompanyId, companyName),
-    // The image route only gets the id, which is ambiguous when masked.
-    imagePath: isMaskedCompanyId(canonicalCompanyId) ? "/opengraph-image" : `${entityPath}/opengraph-image`,
+    // The image route only serves full legal-entity IDs.
+    imagePath: isMaskedCompanyId(canonicalCompanyId) || !isLegalEntityId(canonicalCompanyId)
+      ? "/opengraph-image"
+      : `${entityPath}/opengraph-image`,
     imageAlt: `Resum de contractació pública de ${companyName}`,
     keywords: [
       companyName,
@@ -78,7 +87,8 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export default async function CompanyDetailPage({ params, searchParams }: Props) {
   const { id } = await params;
   const name = [(await searchParams).name].flat()[0];
-  const decodedId = decodeURIComponent(id);
+  const decodedId = safeDecodeURIComponent(id);
+  if (!decodedId) notFound();
 
   const [{ company, yearly }, contracts, contractsCount, topOrgans, lastAwardDate, competition] = await Promise.all([
     getCompanyDetail(decodedId, name),
@@ -89,19 +99,11 @@ export default async function CompanyDetailPage({ params, searchParams }: Props)
     fetchCompetition({ id: decodedId, name }),
   ]);
 
-  const adminHistory = await loadAdminHistory(decodedId);
-  const hasBormeData = Boolean(adminHistory && adminHistory.spans.length > 0);
+  if (contractsCount === 0) notFound();
 
-  if (contractsCount === 0) {
-    return (
-      <div className="max-w-7xl mx-auto px-4 py-8">
-        <p className="text-gray-500">No s&apos;ha trobat l&apos;empresa.</p>
-        <Link href="/empreses" className="text-blue-600 hover:underline mt-4 inline-block">
-          Tornar a empreses
-        </Link>
-      </div>
-    );
-  }
+  const isLegal = isLegalEntityId(decodedId);
+  const adminHistory = isPersonPagesEnabled() && isLegal ? await loadAdminHistory(decodedId) : null;
+  const hasBormeData = Boolean(adminHistory && adminHistory.spans.length > 0);
 
   const totalAmount = parseFloat(company.total);
   const numContracts = parseInt(company.num_contracts, 10);
@@ -136,7 +138,9 @@ export default async function CompanyDetailPage({ params, searchParams }: Props)
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
+      {isLegal && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
+      )}
 
       <Link
         href="/empreses"

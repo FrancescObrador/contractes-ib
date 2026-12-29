@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { fetchCompanies, fetchCompaniesCount } from "@/lib/api";
 import CompaniesTable from "@/components/tables/CompaniesTable";
 import { DEFAULT_PAGE_SIZE } from "@/config/constants";
+import { parseSafePage, sanitizeSearchParam } from "@/lib/request-utils";
 import SharePageButton from "@/components/ui/SharePageButton";
 
 export const metadata: Metadata = {
@@ -11,13 +12,13 @@ export const metadata: Metadata = {
 };
 
 interface Props {
-  searchParams: Promise<{ search?: string; page?: string }>;
+  searchParams: Promise<{ search?: string | string[]; page?: string | string[] }>;
 }
 
 export default async function EmpresePage({ searchParams }: Props) {
   const params = await searchParams;
-  const search = params.search || "";
-  const page = parseInt(params.page || "1", 10);
+  const search = sanitizeSearchParam(params.search);
+  const page = parseSafePage(params.page);
   const offset = (page - 1) * DEFAULT_PAGE_SIZE;
 
   const [companies, total] = await Promise.all([

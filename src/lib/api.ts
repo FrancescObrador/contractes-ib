@@ -32,7 +32,7 @@ import {
   isMaskedCompanyId,
   normalizeCompanyName,
 } from "./company-identity";
-import { searchMatcher } from "./search";
+import { foldText, searchMatcher, searchTokens } from "./search";
 
 // ---------------------------------------------------------------------------
 // Internal types
@@ -89,6 +89,108 @@ function filterByAwardee(
   // Check every contract, not just `contracts`: other filters may hide the second person.
   const sharing = getContracts().filter(AWARDED).filter((c) => c.identificacio_adjudicatari === id);
   return new Set(sharing.map(awardeeKey)).size === 1 ? rows : [];
+}
+
+// ---------------------------------------------------------------------------
+// Module-level lazy caches (invalidated if dataset reference or year changes)
+// ---------------------------------------------------------------------------
+
+type CompanyGroupMap = Map<
+  string,
+  {
+    key: string;
+    identificacio_adjudicatari: string;
+    denominacio_adjudicatari: string;
+    total: number;
+    count: number;
+    yearlyMap: Map<number, { total: number; count: number }>;
+  }
+>;
+type OrganGroupMap = Map<
+  string,
+  {
+    nom_organ: string;
+    total: number;
+    count: number;
+    yearlyMap: Map<number, { total: number; count: number }>;
+  }
+>;
+
+let _cachedSource: CaibContract[] | null = null;
+let _cachedYear = 0;
+let _cachedAwarded: CaibContract[] | null = null;
+let _cachedCompanyMap: CompanyGroupMap | null = null;
+let _cachedCompanyCyMap: CompanyGroupMap | null = null;
+let _cachedOrganMap: OrganGroupMap | null = null;
+let _cachedOrganCyMap: OrganGroupMap | null = null;
+const _contractSearchText = new WeakMap<CaibContract, string>();
+
+function ensureCache() {
+  const source = getContracts();
+  const year = new Date().getFullYear();
+  if (_cachedSource === source && _cachedYear === year) return;
+  _cachedSource = source;
+  _cachedYear = year;
+  _cachedAwarded = null;
+  _cachedCompanyMap = null;
+  _cachedCompanyCyMap = null;
+  _cachedOrganMap = null;
+  _cachedOrganCyMap = null;
+}
+
+function getAwardedContracts(): CaibContract[] {
+  ensureCache();
+  if (!_cachedAwarded) {
+    _cachedAwarded = getContracts().filter(AWARDED);
+  }
+  return _cachedAwarded;
+}
+
+function getCachedCompanyMap(): CompanyGroupMap {
+  ensureCache();
+  if (!_cachedCompanyMap) {
+    _cachedCompanyMap = groupByCompany(getAwardedContracts());
+  }
+  return _cachedCompanyMap;
+}
+
+function getCachedCompanyCyMap(): CompanyGroupMap {
+  ensureCache();
+  if (!_cachedCompanyCyMap) {
+    _cachedCompanyCyMap = groupByCompany(
+      getAwardedContracts().filter((c) => c.year === _cachedYear)
+    );
+  }
+  return _cachedCompanyCyMap;
+}
+
+function getCachedOrganMap(): OrganGroupMap {
+  ensureCache();
+  if (!_cachedOrganMap) {
+    _cachedOrganMap = groupByOrgan(getAwardedContracts());
+  }
+  return _cachedOrganMap;
+}
+
+function getCachedOrganCyMap(): OrganGroupMap {
+  ensureCache();
+  if (!_cachedOrganCyMap) {
+    _cachedOrganCyMap = groupByOrgan(
+      getAwardedContracts().filter((c) => c.year === _cachedYear)
+    );
+  }
+  return _cachedOrganCyMap;
+}
+
+function getContractFoldedText(c: CaibContract): string {
+  let text = _contractSearchText.get(c);
+  if (text === undefined) {
+    text = foldText(
+      `${c.denominacio}\n${c.denominacio_adjudicatari}\n${c.nom_organ}\n${c.codi_expedient}`
+    );
+    _contractSearchText.set(c, text);
+  }
+  return text;
 }
 
 /** Exact organ when the name exists (select), otherwise partial text (free-text filter). */
@@ -375,10 +477,7 @@ export async function fetchCompanies(
   _cpv?: string[], // CPV not available in CAIB data — ignored
   sort: CompanySort = "total-desc"
 ): Promise<CompanyAggregation[]> {
-  const now = new Date();
-  const currentYear = now.getFullYear();
-  const contracts = getContracts().filter(AWARDED);
-  const map = groupByCompany(contracts);
+  const map = getCachedCompanyMap();
 
   let entries = Array.from(map.values());
 
@@ -389,17 +488,7 @@ export async function fetchCompanies(
     );
   }
 
-  // Build current-year totals if needed for sorting
-  const needsCurrentYear = sort.startsWith("current_year");
-  let currentYearTotals: Map<string, number> | null = null;
-  if (needsCurrentYear) {
-    currentYearTotals = new Map();
-    for (const c of contracts.filter((c) => c.year === currentYear)) {
-      if (!AWARDED(c)) continue;
-      const prev = currentYearTotals.get(awardeeKey(c)) ?? 0;
-      currentYearTotals.set(awardeeKey(c), prev + c.import_adjudicacio_sense);
-    }
-  }
+  const cyMap = getCachedCompanyCyMap();
 
   switch (sort) {
     case "total-asc":       entries.sort((a, b) => a.total - b.total); break;
@@ -407,21 +496,13 @@ export async function fetchCompanies(
     case "contracts-asc":   entries.sort((a, b) => a.count - b.count); break;
     case "name-asc":        entries.sort((a, b) => a.denominacio_adjudicatari.localeCompare(b.denominacio_adjudicatari, "ca")); break;
     case "name-desc":       entries.sort((a, b) => b.denominacio_adjudicatari.localeCompare(a.denominacio_adjudicatari, "ca")); break;
-    case "current_year-desc": entries.sort((a, b) => (currentYearTotals!.get(b.key) ?? 0) - (currentYearTotals!.get(a.key) ?? 0)); break;
-    case "current_year-asc":  entries.sort((a, b) => (currentYearTotals!.get(a.key) ?? 0) - (currentYearTotals!.get(b.key) ?? 0)); break;
+    case "current_year-desc": entries.sort((a, b) => (cyMap.get(b.key)?.total ?? 0) - (cyMap.get(a.key)?.total ?? 0)); break;
+    case "current_year-asc":  entries.sort((a, b) => (cyMap.get(a.key)?.total ?? 0) - (cyMap.get(b.key)?.total ?? 0)); break;
     default:                entries.sort((a, b) => b.total - a.total); break; // total-desc
   }
 
-  const currentYearContractsForPage = needsCurrentYear ? null : (() => {
-    const cyContracts = contracts.filter((c) => c.year === currentYear);
-    const cyMap = groupByCompany(cyContracts);
-    return cyMap;
-  })();
-
   return entries.slice(offset, offset + limit).map((e) => {
-    const cyTotal = currentYearTotals
-      ? (currentYearTotals.get(e.key) ?? 0)
-      : (currentYearContractsForPage?.get(e.key)?.total ?? 0);
+    const cyTotal = cyMap.get(e.key)?.total ?? 0;
     return {
       identificacio_adjudicatari: e.identificacio_adjudicatari,
       denominacio_adjudicatari: e.denominacio_adjudicatari,
@@ -436,8 +517,7 @@ export async function fetchCompaniesCount(
   search?: string,
   _cpv?: string[]
 ): Promise<number> {
-  const contracts = getContracts().filter(AWARDED);
-  const map = groupByCompany(contracts);
+  const map = getCachedCompanyMap();
   let entries = Array.from(map.values());
 
   if (search) {
@@ -455,8 +535,7 @@ export async function fetchCompanyIdsPage(
   offset = 0,
   limit = DEFAULT_PAGE_SIZE
 ): Promise<string[]> {
-  const contracts = getContracts().filter(AWARDED);
-  const map = groupByCompany(contracts);
+  const map = getCachedCompanyMap();
   // Possible natural persons do not go to search engines.
   const ids = Array.from(map.keys()).filter(isLegalEntityId);
   ids.sort();
@@ -483,12 +562,9 @@ export async function fetchOrgans(
   search?: string,
   opts?: { includeCurrentYear?: boolean; minYear?: number; maxYear?: number; sort?: OrganSort }
 ): Promise<OrganAggregation[]> {
-  const now = new Date();
-  const currentYear = now.getFullYear();
   const sort: OrganSort = opts?.sort ?? "total-desc";
 
-  const contracts = getContracts().filter(AWARDED);
-  const map = groupByOrgan(contracts);
+  const map = getCachedOrganMap();
 
   let entries = Array.from(map.values());
 
@@ -498,9 +574,7 @@ export async function fetchOrgans(
   }
 
   const needsCurrentYear = sort.startsWith("current_year") || opts?.includeCurrentYear;
-  const currentYearMap = needsCurrentYear
-    ? groupByOrgan(contracts.filter((c) => c.year === currentYear))
-    : null;
+  const currentYearMap = needsCurrentYear ? getCachedOrganCyMap() : null;
 
   switch (sort) {
     case "total-asc":         entries.sort((a, b) => a.total - b.total); break;
@@ -517,7 +591,7 @@ export async function fetchOrgans(
 
   // Optionally include current year totals
   if (opts?.includeCurrentYear) {
-    const resolvedCurrentYearMap = currentYearMap ?? groupByOrgan(contracts.filter((c) => c.year === currentYear));
+    const resolvedCurrentYearMap = currentYearMap ?? getCachedOrganCyMap();
 
     return page.map((e) => {
       const cy = resolvedCurrentYearMap.get(e.nom_organ);
@@ -538,8 +612,7 @@ export async function fetchOrgans(
 }
 
 export async function fetchOrgansCount(search?: string): Promise<number> {
-  const contracts = getContracts().filter(AWARDED);
-  const map = groupByOrgan(contracts);
+  const map = getCachedOrganMap();
   let entries = Array.from(map.values());
 
   if (search) {
@@ -554,8 +627,7 @@ export async function fetchOrganNamesPage(
   offset = 0,
   limit = DEFAULT_PAGE_SIZE
 ): Promise<string[]> {
-  const contracts = getContracts().filter(AWARDED);
-  const map = groupByOrgan(contracts);
+  const map = getCachedOrganMap();
   const names = Array.from(map.keys());
   names.sort();
   return names.slice(offset, offset + limit);
@@ -1045,10 +1117,11 @@ export async function fetchContracts(
     );
   }
   if (search) {
-    const matches = searchMatcher(search);
-    contracts = contracts.filter((c) =>
-      matches(c.denominacio, c.denominacio_adjudicatari, c.nom_organ, c.codi_expedient)
-    );
+    const tokens = searchTokens(search);
+    contracts = contracts.filter((c) => {
+      const text = getContractFoldedText(c);
+      return tokens.every((t) => text.includes(t));
+    });
   }
 
   // Determine sort order.
@@ -1133,10 +1206,11 @@ export async function fetchContractsCount(
     );
   }
   if (search) {
-    const matches = searchMatcher(search);
-    contracts = contracts.filter((c) =>
-      matches(c.denominacio, c.denominacio_adjudicatari, c.nom_organ, c.codi_expedient)
-    );
+    const tokens = searchTokens(search);
+    contracts = contracts.filter((c) => {
+      const text = getContractFoldedText(c);
+      return tokens.every((t) => text.includes(t));
+    });
   }
 
   return contracts.length;

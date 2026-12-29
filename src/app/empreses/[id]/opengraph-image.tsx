@@ -1,8 +1,11 @@
 import { ImageResponse } from "next/og";
 import { SITE_NAME } from "@/config/constants";
 import { fetchCompanyDetail } from "@/lib/api";
+import { isLegalEntityId } from "@/lib/company-identity";
+import { safeDecodeURIComponent } from "@/lib/request-utils";
 import { formatCompactNumber, formatCompactShort, formatNumber, niceAxisTicks } from "@/lib/utils";
 
+export const revalidate = 21600;
 export const size = {
   width: 1200,
   height: 630,
@@ -10,18 +13,33 @@ export const size = {
 
 export const contentType = "image/png";
 
+const IMAGE_HEADERS = {
+  "Cache-Control": "public, max-age=21600, s-maxage=21600, stale-while-revalidate=86400",
+};
+
+const ERROR_HEADERS = {
+  "X-Robots-Tag": "noindex, nofollow",
+  "Cache-Control": "no-store",
+};
+
 interface Props {
   params: Promise<{ id: string }> | { id: string };
 }
 
 export default async function Image({ params }: Props) {
   const { id } = await Promise.resolve(params);
-  const decodedId = decodeURIComponent(id);
+  const decodedId = safeDecodeURIComponent(id);
+  if (!decodedId || !isLegalEntityId(decodedId)) {
+    return new Response("Not Found", { status: 404, headers: ERROR_HEADERS });
+  }
   const { company, yearly } = await fetchCompanyDetail(decodedId);
-
-  const companyName = company?.denominacio_adjudicatari || decodedId;
-  const totalAmount = parseFloat(company?.total || "0");
   const numContracts = parseInt(String(company?.num_contracts || "0"), 10);
+  if (!company || numContracts <= 0) {
+    return new Response("Not Found", { status: 404, headers: ERROR_HEADERS });
+  }
+
+  const companyName = company.denominacio_adjudicatari || decodedId;
+  const totalAmount = parseFloat(company.total || "0");
 
   const yearlyPoints = yearly
     .map((row) => ({
@@ -253,6 +271,6 @@ export default async function Image({ params }: Props) {
         </div>
       </div>
     ),
-    { ...size }
+    { ...size, headers: IMAGE_HEADERS }
   );
 }

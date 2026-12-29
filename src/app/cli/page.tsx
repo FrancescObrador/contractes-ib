@@ -1,62 +1,51 @@
 import type { Metadata } from "next";
-import { SITE_NAME } from "@/config/constants";
+import { GITHUB_URL, SITE_NAME, SITE_URL } from "@/config/constants";
 
 export const metadata: Metadata = {
-  title: "CLI",
+  title: "API i CLI",
   description:
-    "Instal·lació i ús de la CLI de codi obert de contractes.cat per consultar contractació pública de les Illes Balears.",
+    "Consulta programàtica de les dades públiques de contractació de les Illes Balears mitjançant l'API JSON/CSV o la CLI del repositori.",
 };
 
 export default function CliPage() {
   return (
     <div className="max-w-3xl mx-auto px-4 py-8">
       <h1 className="text-3xl font-bold text-gray-900 mb-3">
-        CLI de {SITE_NAME}
+        API i CLI de {SITE_NAME}
       </h1>
       <p className="text-gray-700 mb-6">
-        Interfície de línia d&apos;ordres per consultar dades públiques de contractació.
+        Pots consultar les dades públiques directament amb l&apos;API JSON/CSV o executant la CLI inclosa al repositori oficial.
       </p>
 
       <section className="mb-8">
-        <h2 className="text-xl font-bold text-gray-900 mb-3">Instal·lació</h2>
+        <h2 className="text-xl font-bold text-gray-900 mb-3">Ús directe de l&apos;API pública</h2>
         <pre className="bg-gray-900 text-gray-100 rounded-lg p-4 overflow-x-auto text-sm">
-          <code>npm install -g @gerardgimenezadsuar/contractes-cli</code>
-        </pre>
-        <p className="text-gray-600 mt-3">
-          També es pot executar sense instal·lar:
-        </p>
-        <pre className="bg-gray-900 text-gray-100 rounded-lg p-4 overflow-x-auto text-sm mt-2">
-          <code>npx @gerardgimenezadsuar/contractes-cli help</code>
+          <code>{`curl "${SITE_URL}/api/contractes?search=neteja&year=2025&page=1"
+curl "${SITE_URL}/api/empreses?search=salut&page=1"
+curl "${SITE_URL}/api/organismes?search=ajuntament&limit=25"
+curl "${SITE_URL}/api/contractes?year=2025&format=csv"`}</code>
         </pre>
       </section>
 
       <section className="mb-8">
-        <h2 className="text-xl font-bold text-gray-900 mb-3">Comandes principals</h2>
-        <pre className="bg-gray-900 text-gray-100 rounded-lg p-4 overflow-x-auto text-sm">
-          <code>{`contractes search-contracts --search "neteja" --year 2025
-contractes search-companies --search "ferrovial"
-contractes search-organs --search "ajuntament" --limit 25
-contractes organ-top-companies --organ "Consell de Mallorca" --limit 10
-contractes person-contracts --name "Nom Cognom"
-contractes attribution`}</code>
-        </pre>
-      </section>
-
-      <section className="mb-8">
-        <h2 className="text-xl font-bold text-gray-900 mb-3">Configuració</h2>
-        <p className="text-gray-700 mb-3">
-          La CLI és del projecte original i per defecte consulta les dades de Catalunya. Per consultar les de les Illes Balears cal indicar aquesta adreça:
+        <h2 className="text-xl font-bold text-gray-900 mb-3">CLI des del repositori oficial</h2>
+        <p className="text-gray-600 mb-3">
+          Per evitar executar paquets externs no verificats, recomanam clonar el repositori de {SITE_NAME} i executar la CLI localment:
         </p>
         <pre className="bg-gray-900 text-gray-100 rounded-lg p-4 overflow-x-auto text-sm">
-          <code>CONTRACTES_API_BASE=https://contractes-ib.vercel.app contractes search-contracts --search salut</code>
+          <code>{`git clone ${GITHUB_URL}.git
+cd contractes-ib
+node packages/contractes-cli/bin/contractes.js search-contracts --search "neteja" --year 2025
+node packages/contractes-cli/bin/contractes.js search-companies --search "salut" --page 1
+node packages/contractes-cli/bin/contractes.js search-organs --search "ajuntament" --limit 25
+node packages/contractes-cli/bin/contractes.js attribution`}</code>
         </pre>
       </section>
 
       <section>
         <h2 className="text-xl font-bold text-gray-900 mb-3">Atribució de dades</h2>
         <p className="text-gray-700">
-          Font original: Govern de les Illes Balears (CAIB), Portal de Dades Obertes. Consulta llicències i condicions d&apos;ús a:
-          {" "}
+          Font original: Govern de les Illes Balears (CAIB), Portal de Dades Obertes. Consulta llicències i condicions d&apos;ús a:{" "}
           <a
             href="https://intranet.caib.es/opendatacataleg/"
             target="_blank"

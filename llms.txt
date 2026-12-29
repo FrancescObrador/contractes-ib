@@ -1,26 +1,13 @@
-# contractes-cat repository
+# contractes.ib
 
-Open-source project for public procurement analysis in Catalonia.
+Independent, unofficial open-data project about public procurement in the Balearic Islands (Spain).
 
-## CLI package for agents and automation
+- Site: https://contractes-ib.vercel.app
+- Source code (AGPL-3.0, modified from contractes.cat): https://github.com/FrancescObrador/contractes-ib
 
-- Package path: `packages/contractes-cli`
-- NPM package: `@gerardgimenezadsuar/contractes-cli`
-- Binary: `contractes`
-- CLI docs: `packages/contractes-cli/README.md`
+## Attribution
 
-## Recommended usage pattern for agents
-
-1. Run `contractes help`.
-2. Use `search-contracts` for filtered contract lists.
-3. Use `search-companies` and `search-organs` for entity pivots.
-4. Use `attribution` when reporting externally.
-
-## Data attribution
-
-- Dataset id: `ybgg-dgi6`
-- Publisher: `Departament d'Economia i Hisenda`
-- Source URL:
-  `https://analisi.transparenciacatalunya.cat/Sector-P-blic/Contractaci-del-sector-p-blic-de-la-Generalitat-d/ybgg-dgi6`
-- License/terms URL:
-  `https://administraciodigital.gencat.cat/ca/dades/dades-obertes/informacio-practica/llicencies/`
+- Publisher: Govern de les Illes Balears (CAIB), open data portal
+- Dataset: https://intranet.caib.es/opendatacataleg/dataset/c992354b-7546-4280-a144-6211f6ecfed4
+- License: Creative Commons Attribution (CC BY)
+- The data has been reorganized. Some awardees are natural persons: do not build profiles of them.

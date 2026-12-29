@@ -73,3 +73,10 @@ test("competition only counts open procedures with recorded offers", () => {
   const rows = [c("Obert", 1), c("Obert simplificat", 3), c("Obert", 0), c("Contracte menor", 1), c("Negociat sense publicitat", 1)];
   assert.deepEqual(api.summarizeCompetition(rows), { contracts: 2, singleOffer: 1, avgOffers: 2 });
 });
+
+test("non-existent organs and companies report zero counts (for 404 guards)", async () => {
+  const organDetail = await api.fetchOrganDetail("__NONEXISTENT_ORGAN__");
+  assert.equal(organDetail.organ.num_contracts, "0");
+  const companyDetail = await api.fetchCompanyDetail("__NONEXISTENT_COMPANY__");
+  assert.equal(companyDetail.company.num_contracts, "0");
+});
